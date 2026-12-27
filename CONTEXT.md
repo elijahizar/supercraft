@@ -1,0 +1,86 @@
+# Supercraft
+
+Jeu de ski free ride dans un monde enneigé infini, à l'esthétique voxel. Ce document fixe le vocabulaire partagé par le jeu, le code et les documents.
+
+## Language
+
+### Monde
+
+**Seed** : entier qui détermine l'intégralité du monde.
+_Avoid_ : graine, world id
+
+**Terrain** : surface et décorations du monde en tout point, calculées à partir de la seed.
+_Avoid_ : map, niveau, biome (il n'y en a qu'un)
+
+**Champ brut** : hauteur continue du relief avant tout arrondi, issue du bruit.
+_Avoid_ : raw noise, heightmap
+
+**Sol** : surface sur laquelle glisse le skieur et que dessine le rendu — la même pour les deux.
+_Avoid_ : collision mesh, ground mesh
+
+**Coin** : point du monde à coordonnées entières où le champ est évalué.
+**Cellule** : carré d'un mètre entre quatre coins.
+**Bloc** : mètre cube, unité visuelle des falaises, des arbres et des rochers.
+_Avoid_ : voxel (rien n'est stocké)
+
+**Chunk** : carré de 16 × 16 cellules ; unité de chargement du rendu, sans rôle dans le jeu.
+_Avoid_ : région, tile
+
+**Pente** : inclinaison du sol en un point.
+_Avoid_ : piste (il n'y a pas de pistes balisées)
+
+**Falaise** : zone dont la pente dépasse le seuil de falaise ; le rendu y dessine des marches de blocs.
+**Ligne d'arbres** : altitude au-dessus de laquelle aucun arbre ne pousse.
+**Pic** : maximum local du champ brut ; destination de la touche `R`.
+**Spawn** : point de départ de la partie, sur un pic.
+**Obstacle** : arbre ou rocher ; un impact à vitesse provoque une chute.
+
+### Skieur
+
+**Cap** : direction pointée par les skis (`yaw`).
+_Avoid_ : heading, direction
+
+**Carve** : glisse dans l'axe du cap.
+**Dérive** : écart entre le cap et le vecteur vitesse ; elle freine.
+_Avoid_ : drift, skid
+
+**Accroche** : capacité de la neige à ramener la vitesse sur le cap.
+_Avoid_ : grip, friction (l'accroche n'est pas un frottement)
+
+**Tuck** : position repliée qui réduit la traînée.
+**Poussée** : avance sur le plat avec la touche `W`.
+**Saut** : sortie du sol volontaire.
+**Chute** : état temporaire où le skieur est au sol après un impact ; il se relève sur place.
+_Avoid_ : mort, dégâts (il n'y en a pas)
+
+### Partie
+
+**Descente** : période entre deux remontées (`R`, `T`) ou depuis le spawn ; unité du score.
+**Score de descente** : points d'une descente, calculés depuis la distance, la vitesse max et le temps en l'air.
+**Record** : meilleure descente, conservée dans le navigateur.
+_Avoid_ : meilleur score, high score
+
+**Trace** : marque laissée dans la neige par un ski.
+
+## Relationships
+
+- Une **Seed** détermine entièrement le **Terrain**.
+- Un **Chunk** couvre 16 × 16 **Cellules** ; une cellule s'appuie sur quatre **Coins**.
+- Le **Sol** suit le **champ brut**, sauf dans les **falaises** où il suit des marches de **blocs**.
+- Une **Descente** commence au **Spawn** ou sur un **Pic** ; une **Chute** l'interrompt sans la terminer.
+- Un **Obstacle** ou un atterrissage trop de travers provoque une **Chute**.
+
+## Example dialogue
+
+> **Dev** : « Quand le skieur arrive au bas d'une vallée, il est bloqué ? »
+> **Jeu** : « Non. Il remonte avec `R`, qui le place sur le **pic** le plus proche. Une nouvelle **descente** commence et l'ancienne reste scorée. »
+> **Dev** : « Et s'il traverse une **falaise** ? »
+> **Jeu** : « Le **sol** y devient des marches de **blocs** : il décolle d'une marche et retombe. Selon l'impact, il **chute** ou repart. »
+
+## Flagged ambiguities
+
+- « pente » désigne l'inclinaison ; il n'existe pas de pistes balisées en V1.
+- « bloc » est une unité visuelle d'un mètre cube ; le jeu ne stocke aucun voxel.
+- « chute » désigne l'état du skieur après un impact, jamais le dénivelé parcouru.
+- « terrain » est le monde calculé ; le rendu n'en est qu'une représentation par chunks.
+- « record » a remplacé « meilleur score », employé au début du projet.
