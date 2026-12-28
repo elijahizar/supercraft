@@ -19,6 +19,7 @@ export const SKI_TUNING = {
   pushMaxSpeed: 6,
   jumpSpeed: 6.5,
   stepUp: 0.5,
+  stickAccel: 18,
   landingAngle: 35,
   landingTilt: 40,
   trickTolerance: 0.3,

@@ -146,7 +146,3 @@ export function groundQuat(yaw: number, normal: Vec3): Quat {
   return quatFromBasis(left, n, forward);
 }
 
-export function horizontalYaw(q: Quat): number {
-  const forward = quatRotate(q, { x: 0, y: 0, z: 1 });
-  return Math.atan2(forward.x, forward.z);
-}

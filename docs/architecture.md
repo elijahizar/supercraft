@@ -219,8 +219,9 @@ au sol (sauf saut) :
   poussée : si push et vitesse < pushMaxSpeed, + avant · pushAccel · dt
   pos += vel · dt
   si h − pos.y > stepUp : mur, retour au point précédent, vel = 0
-  si h < oldY + oldVelY · dt − 0,5 · gravity · dt² : décollage naturel (bombé)
-  sinon pos.y = h ; vel projeté sur le nouveau plan tangent ; quat = base sol(yaw, n)
+  séparation = vel · groundNormal(pos)
+  si séparation > stickAccel · dt : décollage naturel (bombé)   // la carre ne suit pas la courbure
+  sinon pos.y = h ; vel −= nextN · séparation ; quat = base sol(yaw, nextN)
 
 saut : startJump ajoute n · jumpSpeed, pos.y = sol, quat = base sol, grounded = faux, [jump]
 en l'air : stepAir
@@ -237,7 +238,7 @@ atterrissage :
   propre = haut · n ≥ cos(landingTilt) ∧ alignement cap/vitesse ≥ cos(landingAngle) ∧ impact ≤ crashFallSpeed
   [land impact, spin, flip, clean]
   vel projeté sur le plan tangent
-  si propre : yaw = cap horizontal de quat ; quat = base sol ; reset airSpin/airFlip ;
+  si propre : yaw += airSpin ; quat = base sol(yaw, n) ; reset airSpin/airFlip ;
               si tours complets (tolérance trickTolerance) : [trick spin, flip]
   sinon : [crash landing], durée = crashDuration + max(0, impact − crashFallSpeed) · 0,05, plafonnée à 4 s
 ```
@@ -268,6 +269,7 @@ Valeurs de `SKI_TUNING` — le code devient la source de vérité.
 | `pushMaxSpeed` | `6` | vitesse limite de poussée, m/s |
 | `jumpSpeed` | `6.5` | impulsion du saut le long de la normale, m/s |
 | `stepUp` | `0.5` | marche franchissable au sol, m |
+| `stickAccel` | `18` | accélération normale au-delà de laquelle la carre décolle sur un bombé, m/s² |
 | `landingAngle` | `35°` | écart maximal entre cap et vitesse à l'atterrissage |
 | `landingTilt` | `40°` | inclinaison maximale des skis par rapport au sol à l'atterrissage |
 | `trickTolerance` | `0.3` | tolérance angulaire pour compter un tour complet, rad |

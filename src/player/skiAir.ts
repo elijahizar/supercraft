@@ -1,7 +1,6 @@
 import {
   dot,
   groundQuat,
-  horizontalYaw,
   quatIntegrate,
   quatRotate,
 } from './skiMath';
@@ -82,7 +81,9 @@ function land(s: SkiState, ground: Ground, events: SkiEvent[]): void {
     0,
     Math.floor((Math.abs(flip) + t.trickTolerance) / FULL_TURN),
   );
-  s.yaw = horizontalYaw(s.quat);
+  // Le cap ne dépend que de la vrille accumulée : recalculer le cap depuis
+  // l'orientation inclinée ferait dériver la trajectoire à chaque atterrissage.
+  s.yaw += spin;
   s.quat = groundQuat(s.yaw, n);
   s.grounded = true;
   s.airTime = 0;

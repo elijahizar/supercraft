@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createTerrain, downhillYaw } from '../world/terrain';
 import {
   createSkiState,
   stepSki,
@@ -93,6 +94,27 @@ describe('model de glisse', () => {
     run(s, ground, 5);
     expect(s.grounded).toBe(false);
     expect(s.airTime).toBeGreaterThan(0);
+  });
+
+  it('sans braquage, les décollages et atterrissages ne changent pas le cap', () => {
+    const terrain = createTerrain(1189);
+    const ground: Ground = {
+      groundHeight: (x, z) => terrain.groundHeight(x, z),
+      groundNormal: (x, z) => terrain.groundNormal(x, z),
+      objectsNear: () => [],
+    };
+    const spawn = terrain.spawnPoint();
+    const yaw = downhillYaw(terrain, spawn.x, spawn.z);
+    const s = createSkiState(spawn, yaw);
+    s.vel.x = Math.sin(yaw) * 12;
+    s.vel.z = Math.cos(yaw) * 12;
+    const events: SkiEvent[] = [];
+    for (let i = 0; i < 240; i++) {
+      events.push(...stepSki(s, FLAT_INPUT, ground, STEP));
+    }
+    expect(events.some((e) => e.type === 'land')).toBe(true);
+    expect(s.crashTimer).toBe(0);
+    expect(s.yaw).toBeCloseTo(yaw, 10);
   });
 });
 

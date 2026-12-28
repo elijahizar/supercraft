@@ -30,13 +30,11 @@ export function stepGrounded(
   dt: number,
 ): void {
   const t = SKI_TUNING;
-  const oldY = s.pos.y;
   const n = ground.groundNormal(s.pos.x, s.pos.z);
   const vn = dot(s.vel, n);
   s.vel.x -= n.x * vn;
   s.vel.y -= n.y * vn;
   s.vel.z -= n.z * vn;
-  const oldVelY = s.vel.y;
 
   let speed = Math.hypot(s.vel.x, s.vel.y, s.vel.z);
   const steer = clamp(input.steer, -1, 1);
@@ -106,11 +104,11 @@ export function stepGrounded(
     return;
   }
 
-  // La surface tombe-t-elle plus vite que la chute libre ? Alors le skieur
-  // décolle naturellement au sommet d'un bombé.
-  const freeY = oldY + oldVelY * dt - 0.5 * t.gravity * dt * dt;
-  if (h < freeY - EPSILON) {
-    s.pos.y = freeY;
+  const nextN = ground.groundNormal(s.pos.x, s.pos.z);
+  const separation = dot(s.vel, nextN);
+  // La surface se dérobe plus vite que les jambes ne peuvent la suivre :
+  // décollage naturel sur un bombé. En deçà, la carre absorbe la bosse.
+  if (separation > t.stickAccel * dt) {
     s.grounded = false;
     s.airTime = 0;
     s.angVel = { x: 0, y: 0, z: 0 };
@@ -121,10 +119,8 @@ export function stepGrounded(
   }
 
   s.pos.y = h;
-  const nextN = ground.groundNormal(s.pos.x, s.pos.z);
-  const contact = dot(s.vel, nextN);
-  s.vel.x -= nextN.x * contact;
-  s.vel.y -= nextN.y * contact;
-  s.vel.z -= nextN.z * contact;
+  s.vel.x -= nextN.x * separation;
+  s.vel.y -= nextN.y * separation;
+  s.vel.z -= nextN.z * separation;
   s.quat = groundQuat(s.yaw, nextN);
 }
