@@ -20,6 +20,7 @@ export interface SkiState {
   graceTimer: number;
   airSpin: number;
   airFlip: number;
+  airFlipArmed: boolean;
 }
 
 export interface SkiInput {
@@ -62,6 +63,7 @@ export function createSkiState(pos: Vec3, yaw: number): SkiState {
     graceTimer: 0,
     airSpin: 0,
     airFlip: 0,
+    airFlipArmed: true,
   };
 }
 
@@ -79,7 +81,7 @@ export function stepSki(
   s.graceTimer = Math.max(0, s.graceTimer - dt);
 
   if (s.grounded) {
-    if (input.jump) startJump(s, ground, events);
+    if (input.jump) startJump(s, input, ground, events);
     else stepGrounded(s, input, ground, dt);
   } else {
     stepAir(s, input, ground, dt, events);

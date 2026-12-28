@@ -65,6 +65,7 @@ export interface SkiState {
   graceTimer: number;       // obstacles ignorés tant que > 0
   airSpin: number;          // rotation cumulée autour de l'axe des skis, rad
   airFlip: number;          // rotation cumulée autour de l'axe latéral, rad
+  airFlipArmed: boolean;    // W/S doit être neuf en l'air (relâché puis réappuyé)
 }
 export interface SkiInput {
   steer: number;            // −1..1 ; D = +1 ; au sol braquage, en l'air vrille
@@ -227,7 +228,9 @@ saut : startJump ajoute n · jumpSpeed, pos.y = sol, quat = base sol, grounded =
 en l'air : stepAir
   airTime += dt
   axes corps = quat · (haut, gauche, avant)
-  cible vrille = −steer · spinRate ; cible rotation = ((W ? 1 : 0) − (S ? 1 : 0)) · flipRate
+  cible vrille = −steer · spinRate
+  si ni W ni S : airFlipArmed = vrai
+  cible rotation = (airFlipArmed ? (W ? 1 : 0) − (S ? 1 : 0) : 0) · flipRate
   vitesses autour des axes lissées vers les cibles (1 − exp(−angResponse · dt)) ; roulis amorti
   airSpin += wSpin · dt ; airFlip += wFlip · dt ; quat intégré depuis angVel
   vel.y −= gravity · dt ; traînée × airDrag ; pos += vel · dt
@@ -242,6 +245,8 @@ atterrissage :
               si tours complets (tolérance trickTolerance) : [trick spin, flip]
   sinon : [crash landing], durée = crashDuration + max(0, impact − crashFallSpeed) · 0,05, plafonnée à 4 s
 ```
+
+**Figures aériennes** — `A`/`D` vrillent ; `W`/`S` ne pivotent que sur un appui neuf en l'air : une touche tenue au décollage (souvent `W` pour pousser) est ignorée jusqu'à son relâchement, ce qui évite les rotations involontaires sur les bosses.
 
 **Chutes** — `stepCrash` : `crashTimer -= dt`, skieur aligné au sol, vitesse projetée sur la pente, gravité tangentielle, `crashFriction · charge` opposée à la vitesse ; il glisse et ralentit jusqu'au `[getup]`. La vitesse n'est plus annulée d'un coup.
 

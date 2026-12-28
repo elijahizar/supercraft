@@ -17,11 +17,12 @@ Modifier : `src/player/skiPhysics.ts`, `skiPhysics.test.ts`, `input.ts`, `skier.
 
 ## Critères d'acceptation
 
-- [x] `npm run typecheck`, `npm test` et `npm run build` passent (45 tests).
+- [x] `npm run typecheck`, `npm test` et `npm run build` passent (47 tests).
 - [x] Carve aligné à vitesse modérée ; à haute vitesse, braquer fort dérape et freine davantage que tout droit.
 - [x] Un bombé fait décoller sans saut ; l'atterrissage dépend de l'inclinaison, du cap et de l'impact normal.
 - [x] Une vrille ou une rotation de 360° atterrit propre et émet `trick` ; 180° provoque une chute.
 - [x] Un effleurement rapide d'un arbre ne fait pas chuter ; une chute glisse et ralentit avant `getup`.
 - [x] Sans braquage, les décollages et atterrissages sur terrain bosselé conservent le cap.
+- [x] Garder `W` (poussée) en descente ne déclenche pas de rotation avant au décollage ; il faut un nouvel appui en l'air.
 - [x] En jeu : glisse, saut, vrille/rotation et chute visibles sans erreur console.
 - [x] Aucune dépendance runtime ajoutée.

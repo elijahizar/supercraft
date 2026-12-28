@@ -114,6 +114,7 @@ export function stepGrounded(
     s.angVel = { x: 0, y: 0, z: 0 };
     s.airSpin = 0;
     s.airFlip = 0;
+    s.airFlipArmed = !input.push && !input.down;
     s.quat = groundQuat(s.yaw, n);
     return;
   }

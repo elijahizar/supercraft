@@ -26,6 +26,16 @@ function flatGround(): Ground {
   };
 }
 
+function obstacleFreeTerrain(seed: number): { terrain: ReturnType<typeof createTerrain>; ground: Ground } {
+  const terrain = createTerrain(seed);
+  const ground: Ground = {
+    groundHeight: (x, z) => terrain.groundHeight(x, z),
+    groundNormal: (x, z) => terrain.groundNormal(x, z),
+    objectsNear: () => [],
+  };
+  return { terrain, ground };
+}
+
 function speed(s: SkiState): number {
   return Math.hypot(s.vel.x, s.vel.y, s.vel.z);
 }
@@ -97,12 +107,7 @@ describe('model de glisse', () => {
   });
 
   it('sans braquage, les décollages et atterrissages ne changent pas le cap', () => {
-    const terrain = createTerrain(1189);
-    const ground: Ground = {
-      groundHeight: (x, z) => terrain.groundHeight(x, z),
-      groundNormal: (x, z) => terrain.groundNormal(x, z),
-      objectsNear: () => [],
-    };
+    const { terrain, ground } = obstacleFreeTerrain(1189);
     const spawn = terrain.spawnPoint();
     const yaw = downhillYaw(terrain, spawn.x, spawn.z);
     const s = createSkiState(spawn, yaw);
@@ -115,6 +120,22 @@ describe('model de glisse', () => {
     expect(events.some((e) => e.type === 'land')).toBe(true);
     expect(s.crashTimer).toBe(0);
     expect(s.yaw).toBeCloseTo(yaw, 10);
+  });
+
+  it('garder W en descente bosselée ne déclenche pas de rotation avant', () => {
+    const { terrain, ground } = obstacleFreeTerrain(1189);
+    const spawn = terrain.spawnPoint();
+    const yaw = downhillYaw(terrain, spawn.x, spawn.z);
+    const s = createSkiState(spawn, yaw);
+    s.vel.x = Math.sin(yaw) * 8;
+    s.vel.z = Math.cos(yaw) * 8;
+    const events: SkiEvent[] = [];
+    for (let i = 0; i < 360; i++) {
+      events.push(...stepSki(s, input({ push: true }), ground, STEP));
+    }
+    expect(events.some((e) => e.type === 'land')).toBe(true);
+    expect(events.some((e) => e.type === 'crash')).toBe(false);
+    expect(events.every((e) => e.type !== 'land' || (e.flip === 0 && e.clean))).toBe(true);
   });
 });
 
@@ -158,6 +179,18 @@ describe('figures en l’air', () => {
     const land = events.find((e) => e.type === 'land');
     expect(land).toMatchObject({ clean: false });
     expect(events.some((e) => e.type === 'crash' && e.cause === 'landing')).toBe(true);
+  });
+
+  it('W tenu pendant le saut ne lance pas de rotation avant', () => {
+    const ground = flatGround();
+    const s = createSkiState({ x: 0, y: 0, z: 0 }, 0);
+    s.vel.z = 8;
+    const events: SkiEvent[] = [];
+    events.push(...stepSki(s, input({ push: true, jump: true }), ground, STEP));
+    for (let i = 0; i < 1200 && !s.grounded; i++) {
+      events.push(...stepSki(s, input({ push: true }), ground, STEP));
+    }
+    expect(events.find((e) => e.type === 'land')).toMatchObject({ flip: 0, clean: true });
   });
 });
 

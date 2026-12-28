@@ -19,6 +19,7 @@ function clamp(value: number, min: number, max: number): number {
 
 export function startJump(
   s: SkiState,
+  input: SkiInput,
   ground: Ground,
   events: SkiEvent[],
 ): void {
@@ -34,6 +35,9 @@ export function startJump(
   s.angVel = { x: 0, y: 0, z: 0 };
   s.airSpin = 0;
   s.airFlip = 0;
+  // Une touche déjà tenue au sol (W pour pousser) ne doit pas lancer de
+  // rotation au décollage : il faut un nouvel appui en l'air.
+  s.airFlipArmed = !input.push && !input.down;
   events.push({ type: 'jump' });
 }
 
@@ -105,8 +109,11 @@ function orient(s: SkiState, input: SkiInput, dt: number): void {
   let wFlip = dot(s.angVel, left);
   let wRoll = dot(s.angVel, forward);
 
+  if (!input.push && !input.down) s.airFlipArmed = true;
   const steer = clamp(input.steer, -1, 1);
-  const flipInput = (input.push ? 1 : 0) - (input.down ? 1 : 0);
+  const flipInput = s.airFlipArmed
+    ? (input.push ? 1 : 0) - (input.down ? 1 : 0)
+    : 0;
   const blend = 1 - Math.exp(-t.angResponse * dt);
   wSpin += (-steer * t.spinRate - wSpin) * blend;
   wFlip += (flipInput * t.flipRate - wFlip) * blend;
