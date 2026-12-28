@@ -14,12 +14,13 @@
 | M5 | [Score et HUD](tasks/M5-score-hud.md) | fait | `runScore.ts` pur (7 tests) ; HUD 5 valeurs à 10 Hz, aide repliable (`H`), record `supercraft.v1.best` persistant ; 35 tests ; aucun réglage modifié ; `resolveSpawn` et `graceTimer = 0,5` conservés |
 | M6 | [Ambiance](tasks/M6-atmosphere.md) | fait | `snowfall.ts`, `trails.ts`, `audio.ts` ; neige 1 200 points autour de la caméra, deux rubans continus rompus en l'air/chute, vent/carre/chute WebAudio, `M` sourdine ; `RENDER_TUNING` et `input.ts` déjà conformes (non modifiés) ; 35 tests ; capture seed 1189 à 60 i/s, aucune erreur console |
 | M7 | [Finitions et recette](tasks/M7-polish-release.md) | fait | Ombrage par face (`vertexColors` : dessus 1, côtés 0,78, dessous 0,55) ; `F3` affiche i/s, appels, triangles (`renderer.info`) et chunks, compteur console retiré ; `viewRadius` 7 → 6 et brouillard 57/100 (255 chunks chargés mesurés à 7 > 225) ; budget §15 mesuré sous plafonds ; 5 min sur `preview` sans erreur console ; `SKI_TUNING`/`TERRAIN_TUNING` inchangés après descentes pente large/couloir/vallée ; 35 tests ; recette finale validée, écarts audio/F10 en points ouverts |
+| M8 | [Physique v2](tasks/M8-physics-v2.md) | fait | Modèle de forces (carre/dérapage, contact par test de chute libre, décollage sur bombé, chute qui glisse) ; orientation quaternion, vrilles `A`/`D`, rotations `W`/`S`, atterrissage sur alignement et impact, événements `land` enrichi et `trick` ; 44 tests ; `skier.ts` suit `state.quat` ; capture seed 1189 sans erreur console ; aucun ajout de dépendance |
 
 États : à faire · en cours · fait. « En cours » s'accompagne du fichier en rédaction.
 
 ## Prochain jalon
 
-Aucun — V1 livrée (M0 à M7 faits).
+Aucun — V1 livrée (M0 à M7 faits), physique v2 en place (M8).
 
 ## Réglages modifiés
 
@@ -33,6 +34,20 @@ Une ligne par valeur changée dans les tables de `docs/architecture.md` : régla
 - `RENDER_TUNING.viewRadius` : `7` → `6` — plafond §15 : 255 chunks chargés mesurés en jeu à 7 (pour 225 attendus), 196 max à 6.
 - `RENDER_TUNING.fogNear` : `67` → `57` — accompagner `viewRadius` 6 (chargement jusqu'à ~112 m) et garder la bordure dans le brouillard.
 - `RENDER_TUNING.fogFar` : `118` → `100` — masquer les bords de chunks au-delà de 100 m.
+- `SKI_TUNING.gravity` : `12` → `9.81` — gravité réelle du modèle à forces.
+- `SKI_TUNING.friction` : `0.7` → retiré, remplacé par `snowFriction` `0.12` — frottement de semelle en coefficient de charge.
+- `SKI_TUNING.grip` : `16` → retiré, remplacé par `carveGrip` `2.2` — accroche latérale maximale en coefficient de charge.
+- `SKI_TUNING.drift` : `2.5` → retiré, remplacé par `skidFriction` `0.95`, `skidOnset` `0.18`, `skidFull` `0.5` — le dérapage vient de la saturation de la carre.
+- `SKI_TUNING.drag` : `0.02` → `0.0045` — conserver une vitesse de pointe réaliste avec `gravity` 9,81.
+- `SKI_TUNING.airDrag` : `0.1` → `0.35` — traînée en l'air proportionnée à la nouvelle traînée de base.
+- `SKI_TUNING.airSteer` : `0.3` → retiré, remplacé par `spinRate` `7.5`, `flipRate` `6.5`, `angResponse` `10` — vitesses angulaires de vrille et rotation en l'air.
+- `SKI_TUNING.turnRateBase` : `3.2` → `3.4` — permettre le décrochage en virage à haute vitesse tout en gardant des carves serrés.
+- `SKI_TUNING.pushAccel` : `4` → `4.5` — retrouver une poussée franche face au nouveau frottement.
+- `SKI_TUNING.snap` : `0.3` → retiré — le contact suit le test de chute libre et les décollages de bombé.
+- `SKI_TUNING.crashAngle` : `60°` → retiré, remplacé par `landingAngle` `35°` et `landingTilt` `40°` — atterrissage jugé sur le cap et l'inclinaison réels.
+- `SKI_TUNING.trickTolerance` : ajouté `0.3` — tolérance angulaire pour valider un tour complet.
+- `SKI_TUNING.crashFriction` : ajouté `0.9` — glissade de chute qui ralentit au lieu de s'arrêter net.
+- `SKI_TUNING.jumpSpeed` : `6.5` conservé, désormais impulsion le long de la normale du sol.
 
 ## Budget §15 (M7)
 
@@ -68,6 +83,7 @@ Une ligne par valeur changée dans les tables de `docs/architecture.md` : régla
 - Caméra de suivi : lors d'une chute contre un sapin, la caméra peut se retrouver à l'intérieur du feuillage (hors périmètre M7).
 - Audio : pas de retour sonore dans l'environnement de test ; équilibre à l'oreille (vent à 40 m/s, carre, salve de chute) à valider sur un poste sonore.
 - Fluidité : cible 60 i/s constante sur GPU intégré non confirmée dans l'environnement de test (F3 : 20–60 i/s sur 5 min, médiane 40 ; budget §15 respecté).
+- Figures : les événements `trick` sont émis mais pas encore comptés dans le score ni affichés au HUD ; le ressenti clavier (réactivité de vrille/rotation, tolérances d'atterrissage, seuils de dérapage) reste à valider joué à la main.
 
 ## Reprendre
 

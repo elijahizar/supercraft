@@ -37,8 +37,10 @@ _Avoid_ : piste (il n'y a pas de pistes balisées)
 
 ### Skieur
 
-**Cap** : direction pointée par les skis (`yaw`).
+**Cap** : direction pointée par les skis au sol (`yaw`) ; en l'air, cap de référence de la caméra.
 _Avoid_ : heading, direction
+
+**Orientation** : pose complète des skis (`quat`) ; au sol elle suit le cap et la pente, en l'air elle porte les figures.
 
 **Carve** : glisse dans l'axe du cap.
 **Dérive** : écart entre le cap et le vecteur vitesse ; elle freine.
@@ -50,7 +52,12 @@ _Avoid_ : grip, friction (l'accroche n'est pas un frottement)
 **Tuck** : position repliée qui réduit la traînée.
 **Poussée** : avance sur le plat avec la touche `W`.
 **Saut** : sortie du sol volontaire.
-**Chute** : état temporaire où le skieur est au sol après un impact ; il se relève sur place.
+**Vrille** : rotation en l'air autour de l'axe des skis (`A`/`D`).
+_Avoid_ : spin
+**Rotation** : rotation en l'air autour de l'axe latéral (`W`/`S`).
+_Avoid_ : flip
+**Figure** : atterrissage propre après une vrille ou une rotation complète ; événement `trick`.
+**Chute** : état temporaire où le skieur est au sol après un impact ; il glisse, ralentit puis se relève sur place.
 _Avoid_ : mort, dégâts (il n'y en a pas)
 
 ### Partie

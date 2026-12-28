@@ -10,7 +10,9 @@ import {
 } from './skiPhysics';
 
 const STEP = 1 / 120;
-const FLAT_INPUT: SkiInput = { steer: 0, push: false, tuck: false, jump: false };
+const FLAT_INPUT: SkiInput = {
+  steer: 0, push: false, down: false, tuck: false, jump: false,
+};
 
 function input(partial: Partial<SkiInput> = {}): SkiInput {
   return { ...FLAT_INPUT, ...partial };
@@ -63,7 +65,7 @@ function drop(yaw: number, height = 0.5): { s: SkiState; events: SkiEvent[] } {
   s.grounded = false;
   s.vel.z = 5;
   const events: SkiEvent[] = [];
-  for (let i = 0; i < 1000 && !s.grounded; i++) {
+  for (let i = 0; i < 4000 && !s.grounded; i++) {
     events.push(...stepSki(s, FLAT_INPUT, flatGround(), STEP));
   }
   return { s, events };
@@ -225,6 +227,6 @@ describe('obstacles et chutes', () => {
 
   it('une chute de falaise prolonge la chute, plafonnée à 4 s', () => {
     expect(drop(0, 30).s.crashTimer).toBeGreaterThan(SKI_TUNING.crashDuration);
-    expect(drop(0, 200).s.crashTimer).toBeCloseTo(4);
+    expect(drop(0, 400).s.crashTimer).toBeCloseTo(4);
   });
 });

@@ -11,6 +11,7 @@ export interface GameInput {
 const LEFT_KEYS = new Set(['KeyA', 'ArrowLeft']);
 const RIGHT_KEYS = new Set(['KeyD', 'ArrowRight']);
 const TUCK_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+const DOWN_KEYS = new Set(['KeyS', 'ArrowDown']);
 const ACTION_KEYS: Record<string, Action> = {
   KeyR: 'peak',
   KeyT: 'spawn',
@@ -21,6 +22,7 @@ const GAME_KEYS = new Set([
   ...LEFT_KEYS,
   ...RIGHT_KEYS,
   ...TUCK_KEYS,
+  ...DOWN_KEYS,
   'KeyW',
   'Space',
   ...Object.keys(ACTION_KEYS),
@@ -71,9 +73,13 @@ export function createInput(): GameInput {
       for (const key of TUCK_KEYS) {
         if (pressed.has(key)) tuck = true;
       }
+      let down = false;
+      for (const key of DOWN_KEYS) {
+        if (pressed.has(key)) down = true;
+      }
       const jump = jumpQueued;
       jumpQueued = false;
-      return { steer, push: pressed.has('KeyW'), tuck, jump };
+      return { steer, push: pressed.has('KeyW'), down, tuck, jump };
     },
   };
 }

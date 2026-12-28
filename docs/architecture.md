@@ -16,7 +16,7 @@ seed ─► terrain.ts ─┬─► mesher.ts ──► chunks.ts ──► scè
                                    └──► audio.ts
 ```
 
-- Calcul pur, testé sous Node, sans `three` ni DOM : `noise.ts`, `terrain.ts`, `skiPhysics.ts`, `runScore.ts`.
+- Calcul pur, testé sous Node, sans `three` ni DOM : `noise.ts`, `terrain.ts`, `skiPhysics.ts` (avec `skiMath.ts`, `skiGround.ts`, `skiAir.ts`, `skiCrash.ts`, `skiTuning.ts`), `runScore.ts`.
 - Rendu et entrées : tout le reste. Un module pur n'importe jamais un module de rendu.
 - Aucun voxel n'est stocké. Un chunk ne contient qu'une géométrie, détruite hors de vue (ADR-0002).
 
@@ -53,17 +53,24 @@ export function downhillYaw(t: Terrain, x: number, z: number): number;   // cap 
 export const TERRAIN_TUNING: Readonly<{ /* noms au §4 */ }>;
 
 // src/player/skiPhysics.ts
+export interface Quat { x: number; y: number; z: number; w: number }
 export interface SkiState {
   pos: Vec3; vel: Vec3;     // mètres, m/s
-  yaw: number;              // cap des skis ; avant = (sin yaw, 0, cos yaw), droite = (−cos yaw, 0, sin yaw)
+  yaw: number;              // cap des skis au sol ; avant = (sin yaw, 0, cos yaw), droite = (−cos yaw, 0, sin yaw)
+  quat: Quat;               // orientation complète des skis ; au sol alignée au sol et à yaw
+  angVel: Vec3;             // vitesse angulaire en l'air, rad/s, repère monde
   grounded: boolean;
   crashTimer: number;       // > 0 ⇒ en chute
   airTime: number;          // durée du saut en cours
   graceTimer: number;       // obstacles ignorés tant que > 0
+  airSpin: number;          // rotation cumulée autour de l'axe des skis, rad
+  airFlip: number;          // rotation cumulée autour de l'axe latéral, rad
 }
 export interface SkiInput {
-  steer: number;            // −1..1 ; D = +1
-  push: boolean; tuck: boolean;
+  steer: number;            // −1..1 ; D = +1 ; au sol braquage, en l'air vrille
+  push: boolean;            // W ; au sol poussée, en l'air rotation avant
+  down: boolean;            // S ; en l'air rotation arrière, ignoré au sol
+  tuck: boolean;
   jump: boolean;            // vrai sur un seul step
 }
 export interface Ground {   // satisfait par Terrain
@@ -73,7 +80,8 @@ export interface Ground {   // satisfait par Terrain
 }
 export type SkiEvent =
   | { type: 'jump' }
-  | { type: 'land'; impact: number }                         // vitesse verticale d'impact, m/s
+  | { type: 'land'; impact: number; spin: number; flip: number; clean: boolean } // impact normal m/s ; spin/flip rad signés
+  | { type: 'trick'; spin: number; flip: number }            // tours complets signés, atterrissage propre
   | { type: 'crash'; cause: 'obstacle' | 'landing' }
   | { type: 'getup' };
 export const SKI_TUNING: Readonly<{ /* noms au §9 */ }>;
@@ -106,7 +114,7 @@ pour chaque image :
   rendre
 ```
 
-- `src/player/input.ts` : `createInput()` renvoie `{ read(): SkiInput ; actions: Action[] }` avec `Action = 'peak' | 'spawn' | 'help' | 'mute'`. `read()` consomme le saut ; `actions` est vidé à chaque image.
+- `src/player/input.ts` : `createInput()` renvoie `{ read(): SkiInput ; actions: Action[] }` avec `Action = 'peak' | 'spawn' | 'help' | 'mute'`. `read()` consomme le saut ; `actions` est vidé à chaque image. `S`/`↓` alimentent `down` et ne servent qu'en l'air (rotation arrière) ; `A`/`D` et `W` gardent leur rôle au sol et pilotent vrille et rotation en l'air.
 - `R` et `T` remplacent l'état par `createSkiState(pic | spawn, downhillYaw(...))`, ferment la descente en cours (nouveau score) et posent `graceTimer = 0,5`.
 - `H` bascule l'aide, `M` la sourdine, `F3` les statistiques.
 
@@ -185,82 +193,96 @@ Cibles, vérifiées par le test de distribution de M1 sur 10 000 points :
 
 ## 9. Physique de ski — `stepSki`
 
-Sens de rotation : avec avant = `(sin yaw, 0, cos yaw)`, **`D` diminue `yaw`** (`yaw -= steer · turnRate · dt`).
+Modules purs : `skiPhysics.ts` (état, événements, orchestration), `skiGround.ts` (contact et forces au sol), `skiAir.ts` (orientation en l'air, atterrissage), `skiCrash.ts` (chutes, obstacles), `skiMath.ts` (quaternions, repère du sol), `skiTuning.ts` (`SKI_TUNING`).
+
+Sens de rotation : au sol, avec avant = `(sin yaw, 0, cos yaw)`, **`D` diminue `yaw`**. En l'air, `D` fait tourner la vrille vers la droite autour de l'axe haut du corps ; `W`/`S` animent la rotation avant/arrière autour de l'axe latéral.
 
 ```
-si crashTimer > 0 :
-  crashTimer -= dt ; vel = 0 ; poser sur le sol ; [getup] quand le timer atteint 0 ; retour
-graceTimer -= dt
+si crashTimer > 0 : stepCrash ; retour
+graceTimer = max(0, graceTimer − dt)
 
-cap        turnRate = turnRateBase / (1 + vitesse / turnSpeedFalloff) ; en l'air × airSteer
-           yaw -= steer · turnRate · dt ; avant = (sin yaw, 0, cos yaw)
+au sol (sauf saut) :
+  n = groundNormal ; vel projeté sur le plan tangent ; vitesse = |vel|
+  turnRate = turnRateBase / (1 + vitesse / turnSpeedFalloff)
+  yaw −= steer · turnRate · dt
+  avant = cap projeté sur le plan tangent ; droite = avant × n
+  vF = vel · avant ; vL = vel · droite
+  acc = gravité projetée sur le plan tangent
+  charge = gravity · n.y
+  dérive = min(1, |vL| / max(vitesse, 0.5))
+  mélange = clamp((dérive − skidOnset) / (skidFull − skidOnset), 0, 1)
+  μlat = mélange(carveGrip, skidFriction, mélange)
+  ΔvL = clamp(vL, ±μlat · charge · dt)       // la carre ramène la vitesse vers le cap
+  ΔvF = signe(vF) · min(|vF|, snowFriction · charge · dt)
+  vel += acc · dt − droite · ΔvL − avant · ΔvF
+  traînée : |vel| réduite de drag · |vel|² · (tuck ? tuckDrag : 1) · dt
+  poussée : si push et vitesse < pushMaxSpeed, + avant · pushAccel · dt
+  pos += vel · dt
+  si h − pos.y > stepUp : mur, retour au point précédent, vel = 0
+  si h < oldY + oldVelY · dt − 0,5 · gravity · dt² : décollage naturel (bombé)
+  sinon pos.y = h ; vel projeté sur le nouveau plan tangent ; quat = base sol(yaw, n)
 
-au sol     n = groundNormal ; acc = gravité projetée sur le plan du sol          // tire vers le bas de pente
-           vH = vitesse horizontale
-           si |vH| > 0,3 :                                                        // accroche et dérive
-             θ = angle de vH vers l'axe des skis
-             vH tourne vers l'axe des skis de min(|θ|, grip · |sin θ · cos θ| · dt)
-             |vH| *= 1 − drift · (1 − cos θ) · dt                                 // le travers freine
-           frottement et traînée, opposés à la vitesse, sans inverser son sens :
-             friction + drag · |vel| · (tuck ? tuckDrag : 1)
-           poussée : si push et |vH| < pushMaxSpeed, + avant · pushAccel
-           saut   : si jump, vel.y += jumpSpeed ; grounded = faux ; [jump]
-           coller : vel −= n · min(0, vel · n)                                    // rien ne pénètre le sol
-en l'air   gravité seule ; traînée × airDrag
+saut : startJump ajoute n · jumpSpeed, pos.y = sol, quat = base sol, grounded = faux, [jump]
+en l'air : stepAir
+  airTime += dt
+  axes corps = quat · (haut, gauche, avant)
+  cible vrille = −steer · spinRate ; cible rotation = ((W ? 1 : 0) − (S ? 1 : 0)) · flipRate
+  vitesses autour des axes lissées vers les cibles (1 − exp(−angResponse · dt)) ; roulis amorti
+  airSpin += wSpin · dt ; airFlip += wFlip · dt ; quat intégré depuis angVel
+  vel.y −= gravity · dt ; traînée × airDrag ; pos += vel · dt
+  si pos.y ≤ groundHeight : atterrissage
 
-vel += acc · dt ;  pos += vel · dt
-
-sol        h = groundHeight(pos) ; montée = h − pos.y
-           si montée > 0 :
-             au sol et montée ≤ stepUp              ⇒ pos.y = h                  // faible marche franchie
-             montée > stepUp                        ⇒ annuler le déplacement horizontal   // mur
-             arrivée d'en l'air                     ⇒ atterrir (voir Chutes) ; pos.y = h ;
-                                                          vel projeté sur le plan du sol ; grounded = vrai
-           sinon si au sol, sans saut, montée ≥ −snap et vel.y ≤ 0 ⇒ pos.y = h      // suit les creux
-           sinon : grounded = faux ; airTime += dt
-
-obstacles  pour c de objectsNear(pos.x, pos.z, 3), hors grâce et avec chevauchement vertical :
-             distance horizontale < c.radius + skierRadius
-               et vitesse > crashSpeed  ⇒ [crash obstacle]
-               sinon                   ⇒ repousser hors de c et annuler la vitesse dirigée vers c
+atterrissage :
+  impact = max(0, −vel · n)
+  propre = haut · n ≥ cos(landingTilt) ∧ alignement cap/vitesse ≥ cos(landingAngle) ∧ impact ≤ crashFallSpeed
+  [land impact, spin, flip, clean]
+  vel projeté sur le plan tangent
+  si propre : yaw = cap horizontal de quat ; quat = base sol ; reset airSpin/airFlip ;
+              si tours complets (tolérance trickTolerance) : [trick spin, flip]
+  sinon : [crash landing], durée = crashDuration + max(0, impact − crashFallSpeed) · 0,05, plafonnée à 4 s
 ```
 
-**Chutes** — `crashTimer = crashDuration`, `vel = 0`, posé au sol ; la vitesse reste nulle jusqu'au relèvement.
+**Chutes** — `stepCrash` : `crashTimer -= dt`, skieur aligné au sol, vitesse projetée sur la pente, gravité tangentielle, `crashFriction · charge` opposée à la vitesse ; il glisse et ralentit jusqu'au `[getup]`. La vitesse n'est plus annulée d'un coup.
 
-- Obstacle percuté à plus de `crashSpeed` ;
-- ou atterrissage avec une dérive supérieure à `crashAngle`, ou une vitesse verticale d'impact supérieure à `crashFallSpeed`. La durée vaut alors `crashDuration + (impact − crashFallSpeed) · 0,05`, plafonnée à 4 s.
+**Obstacles** — `collideObstacles`, hors grâce : arbre cylindre, rocher cube. La composante de vitesse dirigée vers l'obstacle est annulée ; au-delà de `crashSpeed` en **vitesse normale d'impact**, `[crash obstacle]`, sinon le skieur est repoussé sans chute. Un effleurement rapide ne fait donc pas chuter.
 
-Valeurs initiales de `SKI_TUNING` — à régler en M3 puis en M7 ; le code devient ensuite la source de vérité.
+Valeurs de `SKI_TUNING` — le code devient la source de vérité.
 
 | Constante | Valeur | Effet |
 |---|---|---|
-| `gravity` | `12` | gravité, m/s² |
-| `grip` | `16` | rotation de la vitesse vers le cap, rad/s au maximum (dérive de 45°) ; nulle à 90°, où seul le freinage agit |
-| `drift` | `2.5` | freinage par la dérive, par seconde (maximal à 90°) |
-| `friction` | `0.4` | frottement de la neige, m/s² |
-| `drag` | `0.006` | traînée quadratique, par mètre |
+| `gravity` | `9.81` | gravité, m/s² |
+| `snowFriction` | `0.12` | coefficient de frottement de la semelle, m/s² par m/s² de charge |
+| `carveGrip` | `2.2` | coefficient d'accroche latérale maximal de la carre |
+| `skidFriction` | `0.95` | coefficient latéral quand les skis glissent en travers |
+| `skidOnset` | `0.18` | sin(dérive) où la carre commence à décrocher |
+| `skidFull` | `0.5` | sin(dérive) où les skis glissent pleinement |
+| `drag` | `0.0045` | traînée quadratique, par mètre |
 | `tuckDrag` | `0.5` | facteur de traînée en tuck |
-| `airDrag` | `0.1` | facteur de traînée en l'air |
-| `airSteer` | `0.3` | facteur de rotation en l'air |
-| `turnRateBase` | `3.2` | rotation à vitesse nulle, rad/s |
+| `airDrag` | `0.35` | facteur de traînée en l'air |
+| `turnRateBase` | `3.4` | rotation du cap à vitesse nulle, rad/s |
 | `turnSpeedFalloff` | `12` | vitesse, en m/s, qui réduit la rotation de moitié |
-| `pushAccel` | `4` | poussée sur le plat, m/s² |
+| `spinRate` | `7.5` | vitesse de vrille en l'air, rad/s |
+| `flipRate` | `6.5` | vitesse de rotation avant/arrière en l'air, rad/s |
+| `angResponse` | `10` | réponse des vitesses angulaires en l'air, s⁻¹ |
+| `pushAccel` | `4.5` | poussée sur le plat, m/s² |
 | `pushMaxSpeed` | `6` | vitesse limite de poussée, m/s |
-| `jumpSpeed` | `6.5` | impulsion verticale du saut, m/s |
+| `jumpSpeed` | `6.5` | impulsion du saut le long de la normale, m/s |
 | `stepUp` | `0.5` | marche franchissable au sol, m |
-| `snap` | `0.3` | distance de collage au sol, m |
+| `landingAngle` | `35°` | écart maximal entre cap et vitesse à l'atterrissage |
+| `landingTilt` | `40°` | inclinaison maximale des skis par rapport au sol à l'atterrissage |
+| `trickTolerance` | `0.3` | tolérance angulaire pour compter un tour complet, rad |
 | `skierRadius` | `0.4` | rayon du skieur pour les collisions, m |
-| `crashSpeed` | `8` | vitesse minimale d'impact contre un obstacle, m/s |
-| `crashAngle` | `60°` | dérive à l'atterrissage provoquant une chute |
-| `crashFallSpeed` | `16` | vitesse verticale d'impact provoquant une chute, m/s |
+| `crashSpeed` | `8` | vitesse normale d'impact minimale contre un obstacle, m/s |
+| `crashFallSpeed` | `16` | vitesse normale d'impact provoquant une chute, m/s |
 | `crashDuration` | `1.5` | durée d'une chute, s |
+| `crashFriction` | `0.9` | coefficient de frottement pendant la glissade de chute |
 
 ## 10. Skieur et caméra
 
 **`src/player/skier.ts`** — `createSkier()` renvoie `{ group, update(état, input, dt) }`.
 
-- Hiérarchie : `group` (posé par l'état, `rotation.y = yaw`) → `body` (inclinaisons) → torse, tête, deux bras avec bâtons, deux jambes, deux skis de 1,7 m × 0,12 m. Couleurs dans `SKIER_COLORS` : combinaison rouge, pantalon bleu foncé, skis jaunes.
-- Poses procédurales, lissées vers leur cible (τ ≈ 0,08 s) : tuck (buste baissé, genoux pliés), appui (roulis proportionnel à `steer · vitesse`), poussée (balancement des bras), saut (genoux relevés), chute (couché sur le flanc), relèvement (retour à la pose debout).
+- Hiérarchie : `group` (posé par l'état, quaternion = `state.quat`, qui porte aussi vrilles et rotations) → `body` (inclinaisons) → torse, tête, deux bras avec bâtons, deux jambes, deux skis de 1,7 m × 0,12 m. Couleurs dans `SKIER_COLORS` : combinaison rouge, pantalon bleu foncé, skis jaunes.
+- Poses procédurales, lissées vers leur cible (τ ≈ 0,08 s) : tuck (buste baissé, genoux pliés), appui (roulis proportionnel à `steer · vitesse`), poussée (balancement des bras), saut (genoux relevés), chute (couché sur le flanc), relèvement (retour à la pose debout). L'orientation complète du groupe vient de `state.quat`.
 - Ombre : disque sombre translucide posé sur `groundHeight` sous le skieur, de plus en plus transparent avec la hauteur.
 - Pendant `graceTimer > 0`, le skieur clignote.
 

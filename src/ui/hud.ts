@@ -7,8 +7,8 @@ const KMH_PER_MS = 3.6;
 const BEST_KEY = 'supercraft.v1.best';
 
 const HELP_ITEMS: ReadonlyArray<readonly [string, string]> = [
-  ['A / D · ← / →', 'diriger'],
-  ['W', 'pousser'],
+  ['A / D · ← / →', 'diriger · en l’air, vriller'],
+  ['W / S', 'pousser · en l’air, rotation avant / arrière'],
   ['Maj', 'tuck'],
   ['Espace', 'sauter'],
   ['R / T', 'remonter au pic / au départ'],

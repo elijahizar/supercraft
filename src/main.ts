@@ -122,7 +122,9 @@ const stats = document.createElement('div');
 stats.className = 'hud-panel';
 stats.style.cssText = 'display:none;left:50%;top:1rem;transform:translateX(-50%);align-items:center';
 document.getElementById('hud')?.appendChild(stats);
-let lastInput: SkiInput = { steer: 0, push: false, tuck: false, jump: false };
+let lastInput: SkiInput = {
+  steer: 0, push: false, down: false, tuck: false, jump: false,
+};
 let state = createSkiState(spawn, downhillYaw(terrain, spawn.x, spawn.z));
 state.graceTimer = GRACE_TIME;
 let score = createRunScore(state.pos.y);
@@ -190,6 +192,8 @@ function frame(now: number): void {
       ...state,
       pos: { ...state.pos },
       vel: { ...state.vel },
+      quat: { ...state.quat },
+      angVel: { ...state.angVel },
     };
     const events = stepSki(state, skiInput, terrain, FIXED_STEP);
     scoreStep(score, prev, state, events);

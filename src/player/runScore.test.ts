@@ -12,7 +12,7 @@ function state(
   return { ...s, ...partial };
 }
 
-const LAND: SkiEvent = { type: 'land', impact: 5 };
+const LAND: SkiEvent = { type: 'land', impact: 5, spin: 0, flip: 0, clean: true };
 const CRASH: SkiEvent = { type: 'crash', cause: 'obstacle' };
 
 describe('runScore', () => {

@@ -30,7 +30,7 @@ function damp(current: number, target: number, dt: number, tau: number): number 
 }
 
 export function createSkier(
-  ground?: Pick<Ground, 'groundHeight'> & Partial<Pick<Ground, 'groundNormal'>>,
+  ground?: Pick<Ground, 'groundHeight'>,
 ): Skier {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const material = (color: number): THREE.MeshLambertMaterial =>
@@ -125,22 +125,15 @@ export function createSkier(
   let pushT = 0;
   let lean = 0;
   let phase = 0;
-  const forward = new THREE.Vector3();
-  const sideAxis = new THREE.Vector3();
-  const normalAxis = new THREE.Vector3();
-  const basis = new THREE.Matrix4();
 
   const update = (state: SkiState, input: SkiInput, dt: number): void => {
     group.position.set(state.pos.x, state.pos.y, state.pos.z);
-    const n = ground?.groundNormal
-      ? ground.groundNormal(state.pos.x, state.pos.z)
-      : { x: 0, y: 1, z: 0 };
-    normalAxis.set(n.x, n.y, n.z).normalize();
-    forward.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
-    forward.addScaledVector(normalAxis, -forward.dot(normalAxis)).normalize();
-    sideAxis.crossVectors(normalAxis, forward).normalize();
-    basis.makeBasis(sideAxis, normalAxis, forward);
-    group.quaternion.setFromRotationMatrix(basis);
+    group.quaternion.set(
+      state.quat.x,
+      state.quat.y,
+      state.quat.z,
+      state.quat.w,
+    );
 
     const grounded = state.grounded && state.crashTimer <= 0;
     const hSpeed = Math.hypot(state.vel.x, state.vel.z);
