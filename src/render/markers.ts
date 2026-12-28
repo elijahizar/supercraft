@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { PISTE_START_OFFSET, PISTES, pisteLength, pistePoint } from '../world/pistes';
+import {
+  PISTE_START_OFFSET,
+  PISTES,
+  pisteFinishAlong,
+  pistePoint,
+} from '../world/pistes';
 import type { Terrain } from '../world/terrain';
 import { RENDER_TUNING } from './tuning';
 
@@ -45,12 +50,13 @@ export function createPisteMarkers(terrain: Terrain): THREE.Group {
   const positions: number[] = [];
   const colors: number[] = [];
   const r = RENDER_TUNING;
+  const white = new THREE.Color(0xf4f6fa);
   for (const piste of PISTES) {
     const color = new THREE.Color(piste.color);
-    const length = pisteLength(piste);
+    const finish = pisteFinishAlong(piste);
     for (
       let along = PISTE_START_OFFSET;
-      along < length;
+      along < finish;
       along += r.pisteMarkerSpacing
     ) {
       for (const sign of [-1, 1]) {
@@ -84,6 +90,50 @@ export function createPisteMarkers(terrain: Terrain): THREE.Group {
           color,
         );
       }
+    }
+    // Arche d'arrivée : deux montants et un bandeau à damier en travers.
+    const edge = piste.halfWidth + MARKER_SIDE_OFFSET;
+    const left = pistePoint(piste, finish, -edge);
+    const right = pistePoint(piste, finish, edge);
+    const groundL = terrain.groundHeight(left.x, left.z);
+    const groundR = terrain.groundHeight(right.x, right.z);
+    const top = Math.max(groundL, groundR) + r.pisteArchHeight;
+    const alongX = Math.abs(right.x - left.x) >= Math.abs(right.z - left.z);
+    for (const [point, ground] of [
+      [left, groundL],
+      [right, groundR],
+    ] as const) {
+      const height = top - ground + r.pisteArchThickness;
+      pushBox(
+        positions,
+        colors,
+        point.x,
+        ground + height / 2 - r.pisteArchThickness / 2,
+        point.z,
+        r.pisteArchThickness,
+        height,
+        r.pisteArchThickness,
+        color,
+      );
+    }
+    const span = alongX ? Math.abs(right.x - left.x) : Math.abs(right.z - left.z);
+    const midX = (left.x + right.x) / 2;
+    const midZ = (left.z + right.z) / 2;
+    const segment = span / r.pisteArchSegments;
+    const start = alongX ? Math.min(left.x, right.x) : Math.min(left.z, right.z);
+    for (let i = 0; i < r.pisteArchSegments; i++) {
+      const offset = start + segment * (i + 0.5);
+      pushBox(
+        positions,
+        colors,
+        alongX ? offset : midX,
+        top,
+        alongX ? midZ : offset,
+        alongX ? segment : r.pisteArchThickness,
+        r.pisteFlagHeight,
+        alongX ? r.pisteArchThickness : segment,
+        i % 2 === 0 ? white : color,
+      );
     }
   }
   const geometry = new THREE.BufferGeometry();

@@ -35,8 +35,14 @@ _Avoid_ : free ride, open world
 **Station** : montagne fixe à un sommet et quatre pistes balisées, indépendante de la seed du monde ouvert.
 _Avoid_ : resort, montagne, map de station
 
-**Piste** : couloir balisé de la station descendant du sommet ; verte, bleue, rouge ou noire, de pente croissante et de largeur décroissante.
+**Piste** : couloir balisé et sinueux de la station descendant du sommet ; verte, bleue, rouge ou noire, de pente croissante, de largeur et de courbes décroissantes, avec des bosses.
 _Avoid_ : run, trail, chemin, niveau
+
+**Bosse** : ondulation du sol le long d'une piste, d'amplitude croissante avec la difficulté ; elle peut faire décoller en vitesse.
+_Avoid_ : roller (en français), bump
+
+**Arrivée** : ligne sous l'arche à damier, avant la base de la piste ; la franchir dans le couloir arrête le chrono.
+_Avoid_ : finish line, ligne d'arrivée
 
 **Menu** : écran de choix du monde ouvert ou d'une piste, affiché au lancement et rouvert avec `Échap`.
 
@@ -63,6 +69,7 @@ _Avoid_ : grip, friction (l'accroche n'est pas un frottement)
 
 **Tuck** : position repliée qui réduit la traînée.
 **Poussée** : avance sur le plat avec la touche `W`.
+**Frein** : chasse-neige au sol avec `S`/`↓` ; il arrête le skieur même en pente et empêche la poussée.
 **Saut** : sortie du sol volontaire.
 **Vrille** : rotation en l'air autour de l'axe des skis (`A`/`D`).
 _Avoid_ : spin
@@ -79,6 +86,9 @@ _Avoid_ : mort, dégâts (il n'y en a pas)
 **Record** : meilleure descente, conservée dans le navigateur.
 _Avoid_ : meilleur score, high score
 
+**Chrono** : temps écoulé depuis le départ d'une piste jusqu'à son arrivée.
+**Meilleur temps** : plus court chrono réussi sur une piste, conservé par piste dans le navigateur.
+
 **Trace** : marque laissée dans la neige par un ski.
 
 ## Relationships
@@ -87,7 +97,7 @@ _Avoid_ : meilleur score, high score
 - Un **Chunk** couvre 16 × 16 **Cellules** ; une cellule s'appuie sur quatre **Coins**.
 - Le **Sol** suit le **champ brut**, sauf dans les **falaises** où il suit des marches de **blocs**.
 - Une **Station** a un **Sommet** et quatre **Pistes** ; chaque **Piste** commence près du sommet et descend jusqu'à la base.
-- Une **Descente** commence au **Spawn**, sur un **Pic** ou au départ d'une **Piste** ; une **Chute** l'interrompt sans la terminer.
+- Une **Descente** commence au **Spawn**, sur un **Pic** ou au départ d'une **Piste** ; une **Chute** l'interrompt sans la terminer ; une **Piste** se termine à son **Arrivée** chronométrée.
 - Un **Obstacle** ou un atterrissage trop de travers provoque une **Chute**.
 
 ## Example dialogue

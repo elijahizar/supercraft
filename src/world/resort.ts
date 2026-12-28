@@ -1,5 +1,5 @@
 import { createNoise2D, fbm, hash2 } from './noise';
-import { PISTES, pisteAt, pisteLength } from './pistes';
+import { PISTES, pisteAt, pisteCoords, pisteLength, pisteRoller } from './pistes';
 import {
   createSurfaceTerrain,
   defaultCellObstacles,
@@ -28,22 +28,30 @@ function slopeAt(theta: number): number {
   return from.slope + (to.slope - from.slope) * smoothstep(t);
 }
 
-function corridorInfluence(x: number, z: number): number {
+function corridorSample(x: number, z: number): { influence: number; roller: number } {
   const blend = TERRAIN_TUNING.resortPisteBlend;
   let best = 0;
+  let rollerSum = 0;
+  let rollerWeight = 0;
   for (const piste of PISTES) {
-    const along = x * Math.sin(piste.angle) + z * Math.cos(piste.angle);
+    const { along, side } = pisteCoords(piste, x, z);
     const length = pisteLength(piste);
     if (along < -blend || along > length + blend) continue;
-    const side = -x * Math.cos(piste.angle) + z * Math.sin(piste.angle);
     const sideEdge = Math.abs(side) - piste.halfWidth;
     const alongEdge = Math.min(along, length - along);
     const sideFactor = sideEdge <= 0 ? 1 : 1 - sideEdge / blend;
     const alongFactor = alongEdge >= 0 ? 1 : 1 + alongEdge / blend;
     const weight = smoothstep(sideFactor) * smoothstep(alongFactor);
     if (weight > best) best = weight;
+    if (weight > 0) {
+      rollerSum += weight * pisteRoller(piste, along);
+      rollerWeight += weight;
+    }
   }
-  return best;
+  return {
+    influence: best,
+    roller: rollerWeight > 0 ? (rollerSum / rollerWeight) * best : 0,
+  };
 }
 
 function createObstacles(seed: number): (ix: number, iz: number, cx: number, cz: number, y: number, slope: number) => Collider[] {
@@ -80,15 +88,21 @@ export function createResortTerrain(): Terrain {
     const shoulderWave = Math.sin(2 * theta);
     const shoulder =
       t.resortShoulder * shoulderWave * shoulderWave * 4 * mountain * (1 - mountain);
+    const corridor = corridorSample(x, z);
     const detailFactor =
-      1 - corridorInfluence(x, z) * (1 - t.resortDetailPisteFactor);
+      1 - corridor.influence * (1 - t.resortDetailPisteFactor);
     const detailFade = Math.min(1, r / SUMMIT_FADE_DISTANCE);
     const detail =
       t.resortDetailAmplitude *
       fbm(nDetail, x / t.resortDetailScale, z / t.resortDetailScale, 3) *
       detailFactor *
       detailFade;
-    return Math.max(t.resortBaseHeight - t.resortDetailAmplitude, cone) + shoulder + detail;
+    return (
+      Math.max(t.resortBaseHeight - t.resortDetailAmplitude, cone) +
+      shoulder +
+      detail +
+      corridor.roller
+    );
   }
 
   const tuning: SurfaceTuning = {

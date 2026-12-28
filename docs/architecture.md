@@ -14,12 +14,13 @@ seed ─► worlds.ts ─┬─► terrain.ts (monde ouvert) ─┐
                                                                     ├──► skier.ts, camera.ts
                                                                     ├──► trails.ts
                                                                     ├──► runScore.ts (pur) ──► hud.ts
+                                                                    ├──► stationRun.ts (pur) ──► hud.ts
                                                                     └──► audio.ts
 ```
 
-- Calcul pur, testé sous Node, sans `three` ni DOM : `noise.ts`, `terrain.ts`, `surface.ts`, `resort.ts`, `pistes.ts`, `worlds.ts`, `skiPhysics.ts` (avec `skiMath.ts`, `skiGround.ts`, `skiAir.ts`, `skiCrash.ts`, `skiTuning.ts`), `runScore.ts`.
+- Calcul pur, testé sous Node, sans `three` ni DOM : `noise.ts`, `terrain.ts`, `surface.ts`, `resort.ts`, `pistes.ts`, `worlds.ts`, `skiPhysics.ts` (avec `skiMath.ts`, `skiGround.ts`, `skiAir.ts`, `skiCrash.ts`, `skiTuning.ts`), `runScore.ts`, `stationRun.ts`.
 - Rendu, entrées et interface : tout le reste. Un module pur n'importe jamais un module de rendu ni le DOM.
-- Deux modes : le **monde ouvert**, infini, fonction de la seed, et la **station**, montagne fixe à un sommet et quatre pistes balisées (ADR-0010).
+- Deux modes : le **monde ouvert**, infini, fonction de la seed, et la **station**, montagne fixe à un sommet et quatre pistes balisées, sinueuses et chronométrées (ADR-0010, ADR-0011).
 - Aucun voxel n'est stocké. Un chunk ne contient qu'une géométrie, détruite hors de vue (ADR-0002).
 
 ## 2. Contrats des modules purs
@@ -58,16 +59,24 @@ export const TERRAIN_TUNING: Readonly<{ /* noms au §4 */ }>;
 export type PisteId = 'green' | 'blue' | 'red' | 'black';
 export interface Piste {
   id: PisteId; label: string; detail: string; color: number; cssColor: string;
-  angle: number;      // cap de descente de la piste, rad
-  slope: number;      // pente axiale, m de dénivelé par m horizontal
-  halfWidth: number;  // demi-largeur du couloir, m
+  angle: number;          // cap de descente de la piste, rad
+  slope: number;          // pente axiale, m de dénivelé par m horizontal
+  halfWidth: number;      // demi-largeur du couloir, m
+  curveAmplitude: number; // décalage latéral maximal du centre, m
+  curveWaves: number;     // nombre de virages sur la longueur
+  rollerAmplitude: number; rollerCount: number;  // bosses le long de la piste
 }
 export const PISTES: readonly Piste[];              // verte, bleue, rouge, noire
 export const PISTE_START_OFFSET = 8;                // distance du sommet au départ, m
+export const PISTE_FINISH_OFFSET = 4;               // ligne d'arrivée avant la base, m
 export function pisteById(id: PisteId): Piste;
 export function pisteLength(piste: Piste): number;
+export function pisteFinishAlong(piste: Piste): number;  // abscisse de l'arrivée
+export function pisteCurveOffset(piste: Piste, along: number): number;
+export function pisteCoords(piste: Piste, x: number, z: number): { along: number; side: number };
 export function pisteStart(terrain: { groundHeight(x: number, z: number): number }, piste: Piste): Vec3;
 export function pistePoint(piste: Piste, along: number, side: number): { x: number; z: number };
+export function pisteRoller(piste: Piste, along: number): number;
 export function pisteAt(x: number, z: number, margin?: number): PisteHit | null;
 
 // src/world/resort.ts
@@ -101,7 +110,7 @@ export interface SkiState {
 export interface SkiInput {
   steer: number;            // −1..1 ; D = +1 ; au sol braquage, en l'air vrille
   push: boolean;            // W ; au sol poussée, en l'air rotation avant
-  down: boolean;            // S ; en l'air rotation arrière, ignoré au sol
+  down: boolean;            // S ; au sol frein chasse-neige, en l'air rotation arrière
   tuck: boolean;
   jump: boolean;            // vrai sur un seul step
 }
@@ -125,6 +134,16 @@ export interface RunScore { distance: number; maxSpeed: number; airTime: number;
 export function createRunScore(startY: number): RunScore;
 export function scoreStep(score: RunScore, prev: SkiState, next: SkiState, events: readonly SkiEvent[]): void;
 export function runPoints(score: RunScore): number;   // arrondi(distance + 20·maxSpeed + 40·airTime)
+
+// src/player/stationRun.ts
+export interface StationRun {
+  piste: Piste; elapsed: number; finished: boolean;
+  finishTime: number | null; best: number | null; newBest: boolean;
+}
+export function createStationRun(piste: Piste, best?: number | null): StationRun;
+export function stepStationRun(run: StationRun, prev: Vec3, pos: Vec3, dt: number): boolean;  // true au franchissement
+export function stationProgress(run: StationRun, pos: Vec3): number;   // 0..1
+export function formatTime(seconds: number): string;                    // m:ss.cc
 ```
 
 ## 3. Boucle de jeu — `src/main.ts`
@@ -141,17 +160,19 @@ pour chaque image :
   tant que accumulateur ≥ STEP et steps < 8 :
     événements ← stepSki(état, input.read(), terrain, STEP)     // jump n'est vrai que pour le premier step
     scoreStep(score, étatPrécédent, état, événements)
+    si station : arrivée ← stepStationRun(station, étatPrécédent.pos, état.pos, STEP)
+                 si arrivée : hud.recordPisteTime(piste.id, station.elapsed)
     skier, audio, hud réagissent aux événements
     accumulateur −= STEP
   skier.update(état, dt) ; camera.update(état, dt) ; trails.update(état) ; snowfall.update(caméra, dt)
   chunks.update(état.pos)                                        // budgeté, §8
-  hud.update(état, score)                                        // à 10 Hz
+  hud.update(état, score, station)                               // à 10 Hz
   rendre
 ```
 
-- `src/player/input.ts` : `createInput()` renvoie `{ read(): SkiInput ; actions: Action[] ; clear() }` avec `Action = 'peak' | 'spawn' | 'help' | 'mute'`. `read()` consomme le saut ; `actions` est vidé à chaque image ; `clear()` vide touches, saut en attente et actions (pause, changement de terrain, `blur`). `S`/`↓` alimentent `down` et ne servent qu'en l'air (rotation arrière) ; `A`/`D` et `W` gardent leur rôle au sol et pilotent vrille et rotation en l'air.
-- `R` et `T` remplacent l'état par `createSkiState(...)`, ferment la descente en cours (nouveau score) et posent `graceTimer = 0,5`. Dans le monde ouvert, `R` va au pic le plus proche et `T` au spawn ; à la station, les deux ramènent au départ de la piste courante (`pisteStart`), cap de la piste.
-- `H` bascule l'aide, `M` la sourdine, `F3` les statistiques. `Échap` est réservé au menu (`R`/`T`/`H`/`M` ignorés menu ouvert) ; dans le menu, flèches haut/bas et `Entrée` ou chiffres `1`–`5` et clic souris.
+- `src/player/input.ts` : `createInput()` renvoie `{ read(): SkiInput ; actions: Action[] ; clear() }` avec `Action = 'peak' | 'spawn' | 'help' | 'mute'`. `read()` consomme le saut ; `actions` est vidé à chaque image ; `clear()` vide touches, saut en attente et actions (pause, changement de terrain, `blur`). `S`/`↓` alimentent `down` : au sol, frein chasse-neige ; en l'air, rotation arrière. `A`/`D` et `W` gardent leur rôle au sol et pilotent vrille et rotation en l'air.
+- `R` et `T` remplacent l'état par `createSkiState(...)`, ferment la descente en cours (nouveau score) et posent `graceTimer = 0,5`. Dans le monde ouvert, `R` va au pic le plus proche et `T` au spawn ; à la station, les deux ramènent au départ de la piste courante (`pisteStart`), cap de la piste, et créent un nouveau `StationRun` (chrono remis à zéro, meilleur temps conservé).
+- `H` bascule l'aide, `M` la sourdine, `F3` les statistiques (`src/ui/stats.ts`). `Échap` est réservé au menu (`R`/`T`/`H`/`M` ignorés menu ouvert) ; dans le menu, flèches haut/bas et `Entrée` ou chiffres `1`–`5` et clic souris.
 
 ## 4. Terrain — `rawHeight`
 
@@ -173,17 +194,19 @@ h = 10 + 140·m^1,5 + 45·r·m + 3·fbm(n₃, x / 18, z / 18, 3)
 
 ### Station — `src/world/resort.ts`
 
-La station est une fonction pure fixe (`resortSeed`), indépendante de la seed du monde ouvert : un sommet unique en `(0, 0)` à `resortSummitHeight`, une base à `resortBaseHeight`, et quatre pistes rectilignes dans les directions cardinales, chacune de pente et de largeur propres. Le champ brut est un cône lissé par secteur, avec des épaules entre les pistes et un bruit de détail atténué dans les couloirs :
+La station est une fonction pure fixe (`resortSeed`), indépendante de la seed du monde ouvert : un sommet unique en `(0, 0)` à `resortSummitHeight`, une base à `resortBaseHeight`, et quatre pistes sinueuses dans les directions cardinales, chacune de pente, de largeur, de courbure et de bosses propres. Le champ brut est un cône lissé par secteur, avec des épaules entre les pistes, un bruit de détail atténué dans les couloirs et des bosses le long des pistes :
 
 ```
 theta = atan2(x, z) ; pente(theta) = interpolation lissée entre les pentes des 4 pistes
 cône = resortSummitHeight − pente(theta) · r ; montagne = clamp((cône − resortBaseHeight) / drop, 0, 1)
 épaule = resortShoulder · sin²(2·theta) · 4 · montagne · (1 − montagne)   // crêtes entre pistes
 détail = resortDetailAmplitude · fbm(...) · fondu_sommet · (1 − influence_piste · (1 − resortDetailPisteFactor))
-rawHeight = max(resortBaseHeight − resortDetailAmplitude, cône) + épaule + détail
+centre_piste(along) = curveAmplitude · sin(2π · curveWaves · t) · sin(π · t), t = along / longueur
+bosse_piste(along) = rollerAmplitude · sin(2π · rollerCount · t) · sin(π · t)
+rawHeight = max(resortBaseHeight − resortDetailAmplitude, cône) + épaule + détail + moyenne_pesée(bosse_piste)
 ```
 
-`influence_piste` vaut `1` dans un couloir et décroît sur `resortPisteBlend` mètres. La station est lissée sans falaises (`cliffGradient` infini localement) pour garder les pentes skiables.
+`influence_piste` vaut `1` dans un couloir courbe (distance latérale à `centre_piste`) et décroît sur `resortPisteBlend` mètres. Les couloirs et les balises suivent `pistePoint`/`pisteCoords` ; la ligne d'arrivée se situe à `PISTE_FINISH_OFFSET` mètres avant la base. La station est lissée sans falaises (`cliffGradient` infini localement) pour garder les pentes skiables.
 
 | Réglage de `TERRAIN_TUNING` | Valeur |
 |---|---|
@@ -192,12 +215,12 @@ rawHeight = max(resortBaseHeight − resortDetailAmplitude, cône) + épaule + d
 | `resortPisteBlend`, `resortPisteClearance`, `resortShoulder` | `5`, `1.5`, `6` |
 | `resortBlackRockStart`, `resortBlackRockDensity` | `24`, `0.008` |
 
-| Piste (`PISTES`) | Cap `angle` | Pente `slope` | Demi-largeur `halfWidth` |
-|---|---|---|---|
-| verte | `0` (+z) | `0.30` | `20` |
-| bleue | `π/2` (+x) | `0.48` | `15` |
-| rouge | `π` (−z) | `0.72` | `11` |
-| noire | `−π/2` (−x) | `0.95` | `7` |
+| Piste (`PISTES`) | Cap `angle` | Pente `slope` | Demi-largeur `halfWidth` | `curveAmplitude` | `curveWaves` | `rollerAmplitude` | `rollerCount` |
+|---|---|---|---|---|---|---|---|
+| verte | `0` (+z) | `0.30` | `20` | `18` | `1` | `0.35` | `4` |
+| bleue | `π/2` (+x) | `0.48` | `15` | `14` | `2` | `0.7` | `5` |
+| rouge | `π` (−z) | `0.72` | `11` | `9` | `2` | `1` | `6` |
+| noire | `−π/2` (−x) | `0.95` | `7` | `5.5` | `3` | `1.2` | `5` |
 
 Cibles, vérifiées par le test de distribution de M1 sur 10 000 points :
 
@@ -278,10 +301,11 @@ au sol (sauf saut) :
   mélange = clamp((dérive − skidOnset) / (skidFull − skidOnset), 0, 1)
   μlat = mélange(carveGrip, skidFriction, mélange)
   ΔvL = clamp(vL, ±μlat · charge · dt)       // la carre ramène la vitesse vers le cap
-  ΔvF = signe(vF) · min(|vF|, snowFriction · charge · dt)
+  μfrein = down ? snowplowFriction : snowFriction
+  ΔvF = signe(vF) · min(|vF|, μfrein · charge · dt)
   vel += acc · dt − droite · ΔvL − avant · ΔvF
   traînée : |vel| réduite de drag · |vel|² · (tuck ? tuckDrag : 1) · dt
-  poussée : si push et vitesse < pushMaxSpeed, + avant · pushAccel · dt
+  poussée : si push, !down et vitesse < pushMaxSpeed, + avant · pushAccel · dt
   pos += vel · dt
   si h − pos.y > stepUp : mur, retour au point précédent, vel = 0
   séparation = vel · groundNormal(pos)
@@ -310,6 +334,8 @@ atterrissage :
   sinon : [crash landing], durée = crashDuration + max(0, impact − crashFallSpeed) · 0,05, plafonnée à 4 s
 ```
 
+**Freinage** — au sol, `S`/`↓` remplace `snowFriction` par `snowplowFriction` (`1.4`), supérieur à la pente de la noire (`0.95`) : le skieur s'arrête et y reste, sans poussée possible. En l'air, `S`/`↓` garde la rotation arrière et `airFlipArmed` empêche une touche maintenue au décollage de lancer un flip.
+
 **Figures aériennes** — `A`/`D` vrillent ; `W`/`S` ne pivotent que sur un appui neuf en l'air : une touche tenue au décollage (souvent `W` pour pousser) est ignorée jusqu'à son relâchement, ce qui évite les rotations involontaires sur les bosses.
 
 **Chutes** — `stepCrash` : `crashTimer -= dt`, skieur aligné au sol, vitesse projetée sur la pente, gravité tangentielle, `crashFriction · charge` opposée à la vitesse ; il glisse et ralentit jusqu'au `[getup]`. La vitesse n'est plus annulée d'un coup.
@@ -322,6 +348,7 @@ Valeurs de `SKI_TUNING` — le code devient la source de vérité.
 |---|---|---|
 | `gravity` | `9.81` | gravité, m/s² |
 | `snowFriction` | `0.12` | coefficient de frottement de la semelle, m/s² par m/s² de charge |
+| `snowplowFriction` | `1.4` | coefficient de freinage chasse-neige (`S`/`↓` au sol) |
 | `carveGrip` | `2.2` | coefficient d'accroche latérale maximal de la carre |
 | `skidFriction` | `0.95` | coefficient latéral quand les skis glissent en travers |
 | `skidOnset` | `0.18` | sin(dérive) où la carre commence à décrocher |
@@ -387,9 +414,9 @@ Valeurs de `SKI_TUNING` — le code devient la source de vérité.
 - Un échantillon tous les 0,5 m parcourus au sol ; ruban rompu en l'air et pendant une chute.
 - Mémoire circulaire de 400 échantillons par ski ; `MeshBasicMaterial` couleur `#c9d5e6`, opacité 0,7, `depthWrite` à faux, `polygonOffset` contre le z-fighting.
 
-**Balisage des pistes** — `src/render/markers.ts` : `createPisteMarkers(terrain)` construit un seul maillage fusionné (`MeshLambertMaterial`, `vertexColors`), un appel de dessin, avec des poteaux et fanions colorés le long des deux bords de chaque piste de la station. Il est créé au premier passage en station et affiché uniquement en mode station.
+**Balisage des pistes** — `src/render/markers.ts` : `createPisteMarkers(terrain)` construit un seul maillage fusionné (`MeshLambertMaterial`, `vertexColors`), un appel de dessin, avec des poteaux et fanions colorés le long des deux bords courbes de chaque piste et une arche d'arrivée à damier à la ligne d'arrivée. Il est créé au premier passage en station et affiché uniquement en mode station.
 
-**Réglages** — `src/render/tuning.ts` : `RENDER_TUNING` = `chunkSize` `16`, `viewRadius` `6`, `chunksPerFrame` `2`, `meshBudgetMs` `6`, `pixelRatioCap` `2`, `fogNear` `57`, `fogFar` `100`, `snowCount` `1200`, `trailLength` `400`, `trailSpacing` `0.5`, `pisteMarkerSpacing` `18`, `pisteMarkerHeight` `2.6`, `pisteMarkerWidth` `0.24`, `pisteFlagWidth` `0.95`, `pisteFlagHeight` `0.5`.
+**Réglages** — `src/render/tuning.ts` : `RENDER_TUNING` = `chunkSize` `16`, `viewRadius` `6`, `chunksPerFrame` `2`, `meshBudgetMs` `6`, `pixelRatioCap` `2`, `fogNear` `57`, `fogFar` `100`, `snowCount` `1200`, `trailLength` `400`, `trailSpacing` `0.5`, `pisteMarkerSpacing` `18`, `pisteMarkerHeight` `2.6`, `pisteMarkerWidth` `0.24`, `pisteFlagWidth` `0.95`, `pisteFlagHeight` `0.5`, `pisteArchHeight` `5.2`, `pisteArchThickness` `0.45`, `pisteArchSegments` `8`.
 
 ## 13. Audio — `src/audio/audio.ts`
 
@@ -405,10 +432,12 @@ Valeurs de `SKI_TUNING` — le code devient la source de vérité.
 
 DOM brut dans `#hud`, au-dessus du canvas, mis à jour à 10 Hz. La feuille de style est importée depuis `src/main.ts`.
 
-- Haut gauche : pastille colorée et nom du mode ou de la piste (`hud.setLocation`), vitesse en km/h (grande), altitude en m, dénivelé de la descente en m.
+- Haut gauche : pastille colorée et nom du mode ou de la piste (`hud.setLocation`), vitesse en km/h (grande), altitude en m, dénivelé de la descente en m ; en station, panneau `Temps`, `Meilleur` et `Progression` en %.
 - Haut droite : score de la descente, record.
+- Centre : bandeau de résultat à l'arrivée (`Piste terminée — m:ss.cc`, `Nouveau record !`).
 - Bas : barre d'aide repliable avec `H`, listant les commandes, dont `Échap` (menu des terrains / pistes).
 - Chasse fixe, texte blanc ombré, aucune image. `pointer-events: none` : le HUD n'intercepte rien.
+- `hud.update(état, score, station)` anime chrono et résultat ; `hud.bestTime(id)` / `hud.recordPisteTime(id, s)` lisent et écrivent le meilleur temps par piste (`supercraft.v1.piste.<id>`). `src/ui/stats.ts` gère le panneau `F3` (i/s, appels, triangles, chunks).
 
 Le menu (`createMenu({ seed, onSelect })`) est un panneau DOM au-dessus du jeu (`z-index`, clic souris) : Monde ouvert (avec la seed) et les quatre pistes avec leur couleur et leur description. Il est ouvert au lancement, et `Échap` le rouvre en jeu ; la simulation reste alors en pause.
 

@@ -1,15 +1,22 @@
 import type { RunScore } from '../player/runScore';
 import { runPoints } from '../player/runScore';
 import type { SkiState } from '../player/skiPhysics';
+import {
+  formatTime,
+  stationProgress,
+  type StationRun,
+} from '../player/stationRun';
+import type { PisteId } from '../world/pistes';
 
 const UPDATE_INTERVAL_MS = 100;
 const KMH_PER_MS = 3.6;
 const BEST_KEY = 'supercraft.v1.best';
+const PISTE_KEY_PREFIX = 'supercraft.v1.piste.';
 const DEFAULT_LOCATION_COLOR = '#cfe3f5';
 
 const HELP_ITEMS: ReadonlyArray<readonly [string, string]> = [
   ['A / D · ← / →', 'diriger · en l’air, vriller'],
-  ['W / S', 'pousser · en l’air, rotation avant / arrière (nouvel appui)'],
+  ['W / S', 'pousser · S freine au sol, rotation arrière en l’air (nouvel appui)'],
   ['Maj', 'tuck'],
   ['Espace', 'sauter'],
   ['R / T', 'remonter au pic / au départ'],
@@ -18,10 +25,12 @@ const HELP_ITEMS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 export interface Hud {
-  update(state: SkiState, score: RunScore): void;
+  update(state: SkiState, score: RunScore, station?: StationRun | null): void;
   toggleHelp(): void;
   finishRun(score: RunScore): void;
   setLocation(label: string, color?: string): void;
+  bestTime(pisteId: PisteId): number | null;
+  recordPisteTime(pisteId: PisteId, seconds: number): void;
 }
 
 function make(tag: 'div' | 'span', className: string, text?: string): HTMLElement {
@@ -60,6 +69,25 @@ function saveBest(value: number): void {
   }
 }
 
+function loadPisteBest(pisteId: PisteId): number | null {
+  try {
+    const value = Number.parseFloat(
+      localStorage.getItem(PISTE_KEY_PREFIX + pisteId) ?? '',
+    );
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePisteBest(pisteId: PisteId, seconds: number): void {
+  try {
+    localStorage.setItem(PISTE_KEY_PREFIX + pisteId, String(seconds));
+  } catch {
+    // Storage can be unavailable (private mode); the best time stays in memory.
+  }
+}
+
 export function createHud(): Hud {
   const root = document.getElementById('hud');
   if (!root) throw new Error('Conteneur #hud introuvable');
@@ -81,6 +109,14 @@ export function createHud(): Hud {
   const best = statRow('Record', '');
   right.append(points.row, best.row);
 
+  const stationPanel = make('div', 'hud-station');
+  const timeRow = statRow('Temps', '');
+  const bestTimeRow = statRow('Meilleur', '');
+  const progressRow = statRow('Progression', '%');
+  stationPanel.append(timeRow.row, bestTimeRow.row, progressRow.row);
+  stationPanel.hidden = true;
+  left.append(stationPanel);
+
   const help = make('div', 'hud-help');
   for (const [keys, label] of HELP_ITEMS) {
     const item = make('span', 'hud-help-item');
@@ -88,7 +124,13 @@ export function createHud(): Hud {
     help.append(item);
   }
 
-  root.replaceChildren(left, right, help);
+  const result = make('div', 'hud-result');
+  const resultTitle = make('div', 'hud-result-title');
+  const resultSub = make('div', 'hud-result-sub');
+  result.append(resultTitle, resultSub);
+  result.hidden = true;
+
+  root.replaceChildren(left, right, help, result);
 
   let bestPoints = loadBest();
   best.value.textContent = String(bestPoints);
@@ -103,7 +145,7 @@ export function createHud(): Hud {
   let lastUpdate = Number.NEGATIVE_INFINITY;
 
   return {
-    update(state, score) {
+    update(state, score, station = null) {
       const now = performance.now();
       if (now - lastUpdate < UPDATE_INTERVAL_MS) return;
       lastUpdate = now;
@@ -115,6 +157,29 @@ export function createHud(): Hud {
       setText(drop.value, String(Math.round(score.drop)));
       setText(points.value, String(currentPoints));
       considerBest(currentPoints);
+
+      const inStation = station !== null;
+      if (stationPanel.hidden === inStation) stationPanel.hidden = !inStation;
+      const finished = station !== null && station.finished && station.finishTime !== null;
+      if (station) {
+        const shown = finished && station.finishTime !== null
+          ? station.finishTime
+          : station.elapsed;
+        setText(timeRow.value, formatTime(shown));
+        setText(bestTimeRow.value, station.best === null ? '—' : formatTime(station.best));
+        setText(
+          progressRow.value,
+          String(Math.round(stationProgress(station, state.pos) * 100)),
+        );
+        if (finished && station.finishTime !== null) {
+          setText(resultTitle, `Piste terminée — ${formatTime(station.finishTime)}`);
+          setText(
+            resultSub,
+            station.newBest ? 'Nouveau record ! · R / T pour refaire' : 'R / T pour refaire',
+          );
+        }
+      }
+      if (result.hidden === finished) result.hidden = !finished;
     },
     toggleHelp() {
       help.hidden = !help.hidden;
@@ -125,6 +190,13 @@ export function createHud(): Hud {
     setLocation(label, color = DEFAULT_LOCATION_COLOR) {
       setText(locationLabel, label);
       locationDot.style.background = color;
+    },
+    bestTime(pisteId) {
+      return loadPisteBest(pisteId);
+    },
+    recordPisteTime(pisteId, seconds) {
+      const current = loadPisteBest(pisteId);
+      if (current === null || seconds < current) savePisteBest(pisteId, seconds);
     },
   };
 }

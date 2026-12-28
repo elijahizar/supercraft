@@ -3,6 +3,7 @@
 export const SKI_TUNING = {
   gravity: 9.81,
   snowFriction: 0.12,
+  snowplowFriction: 1.4,
   carveGrip: 2.2,
   skidFriction: 0.95,
   skidOnset: 0.18,

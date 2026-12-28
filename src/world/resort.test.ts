@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { PISTES, pisteById, pisteLength, pistePoint, pisteStart } from './pistes';
+import {
+  PISTES,
+  pisteById,
+  pisteCoords,
+  pisteCurveOffset,
+  pisteFinishAlong,
+  pisteLength,
+  pistePoint,
+  pisteRoller,
+  pisteStart,
+} from './pistes';
 import { createResortTerrain } from './resort';
 import { TERRAIN_TUNING } from './terrain';
 
@@ -43,6 +53,31 @@ describe('station', () => {
         (terrain.groundHeight(a.x, a.z) - terrain.groundHeight(b.x, b.z)) / 70;
       expect(measuredSlope).toBeGreaterThan(piste.slope * 0.75);
       expect(measuredSlope).toBeLessThan(piste.slope * 1.15);
+    }
+  });
+
+  it('les pistes serpentent et portent des bosses qui s’annulent aux bouts', () => {
+    for (const piste of PISTES) {
+      const length = pisteLength(piste);
+      expect(pisteCurveOffset(piste, 0)).toBe(0);
+      expect(pisteCurveOffset(piste, length)).toBe(0);
+      expect(pisteRoller(piste, 0)).toBe(0);
+      expect(pisteRoller(piste, length)).toBe(0);
+      let maxOffset = 0;
+      let maxRoller = 0;
+      for (let along = 1; along < length; along += 1) {
+        maxOffset = Math.max(maxOffset, Math.abs(pisteCurveOffset(piste, along)));
+        maxRoller = Math.max(maxRoller, Math.abs(pisteRoller(piste, along)));
+        if (along === 40) {
+          const point = pistePoint(piste, along, 0);
+          const coords = pisteCoords(piste, point.x, point.z);
+          expect(coords.along).toBeCloseTo(along, 4);
+          expect(coords.side).toBeCloseTo(0, 4);
+        }
+      }
+      expect(maxOffset).toBeGreaterThan(piste.curveAmplitude * 0.35);
+      expect(maxRoller).toBeGreaterThan(piste.rollerAmplitude * 0.5);
+      expect(pisteFinishAlong(piste)).toBeLessThan(length);
     }
   });
 

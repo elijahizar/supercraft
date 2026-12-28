@@ -14,4 +14,7 @@ export const RENDER_TUNING = {
   pisteMarkerWidth: 0.24,
   pisteFlagWidth: 0.95,
   pisteFlagHeight: 0.5,
+  pisteArchHeight: 5.2,
+  pisteArchThickness: 0.45,
+  pisteArchSegments: 8,
 } as const;

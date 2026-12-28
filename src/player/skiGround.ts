@@ -61,9 +61,12 @@ export function stepGrounded(
   );
   const muLateral = t.carveGrip + (t.skidFriction - t.carveGrip) * blend;
   const dvL = clamp(vL, -muLateral * load * dt, muLateral * load * dt);
+  // Le chasse-neige freine plus fort que la pente : sur la noire (pente 0,95),
+  // 1,4 garde une marge pour immobiliser le skieur même sans carre.
+  const brake = input.down ? t.snowplowFriction : t.snowFriction;
   const dvF = Math.sign(vF) * Math.min(
     Math.abs(vF),
-    t.snowFriction * load * dt,
+    brake * load * dt,
   );
 
   s.vel.x += ax * dt - right.x * dvL - forward.x * dvF;
@@ -82,7 +85,7 @@ export function stepGrounded(
     s.vel.y *= scale;
     s.vel.z *= scale;
   }
-  if (input.push && speed < t.pushMaxSpeed) {
+  if (input.push && !input.down && speed < t.pushMaxSpeed) {
     s.vel.x += forward.x * t.pushAccel * dt;
     s.vel.y += forward.y * t.pushAccel * dt;
     s.vel.z += forward.z * t.pushAccel * dt;

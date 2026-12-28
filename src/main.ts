@@ -5,6 +5,7 @@ import { createInput, type Action } from './player/input';
 import { createRunScore, scoreStep } from './player/runScore';
 import { createSkier } from './player/skier';
 import { createSkiState, stepSki, type SkiInput, type SkiState } from './player/skiPhysics';
+import { createStationRun, stepStationRun, type StationRun } from './player/stationRun';
 import { createPisteMarkers } from './render/markers';
 import { createSky } from './render/sky';
 import { createSnowfall } from './render/snowfall';
@@ -13,6 +14,7 @@ import { createTrails } from './render/trails';
 import { RENDER_TUNING } from './render/tuning';
 import { createHud } from './ui/hud';
 import { createMenu } from './ui/menu';
+import { createStats } from './ui/stats';
 import './ui/hud.css';
 import { ChunkManager } from './world/chunks';
 import {
@@ -31,8 +33,6 @@ const CAMERA_NEAR = 0.1;
 const CAMERA_FAR = 300;
 const MAX_SEED = 0x100000000;
 const GRACE_TIME = 0.5;
-const STATS_KEY = 'F3';
-const STATS_INTERVAL_MS = 250;
 
 function readSeed(): number {
   const raw = new URLSearchParams(window.location.search).get('seed');
@@ -86,10 +86,7 @@ const input = createInput();
 const followCamera = createFollowCamera(camera, current.terrain);
 const hud = createHud();
 hud.setLocation(current.label, current.color);
-const stats = document.createElement('div');
-stats.className = 'hud-panel';
-stats.style.cssText = 'display:none;left:50%;top:1rem;transform:translateX(-50%);align-items:center';
-document.getElementById('hud')?.appendChild(stats);
+const stats = createStats();
 
 let markers: THREE.Group | null = null;
 function setMarkers(visible: boolean): void {
@@ -106,6 +103,7 @@ let lastInput: SkiInput = {
 let state = createSkiState(current.pos, current.yaw);
 state.graceTimer = GRACE_TIME;
 let score = createRunScore(state.pos.y);
+let station: StationRun | null = null;
 skier.update(state, lastInput, 0);
 followCamera.update(state, 0);
 snowfall.update(camera.position, 0);
@@ -125,6 +123,9 @@ function applyChoice(choice: WorldChoice): void {
   state = createSkiState(start.pos, start.yaw);
   state.graceTimer = GRACE_TIME;
   score = createRunScore(state.pos.y);
+  station = start.piste
+    ? createStationRun(start.piste, hud.bestTime(start.piste.id))
+    : null;
   lastInput = { steer: 0, push: false, down: false, tuck: false, jump: false };
   input.clear();
   hud.setLocation(start.label, start.color);
@@ -138,9 +139,7 @@ const menu = createMenu({ seed, onSelect: applyChoice });
 
 window.addEventListener('keydown', (event) => {
   audio.unlock();
-  if (event.code !== STATS_KEY) return;
-  event.preventDefault();
-  stats.style.display = stats.style.display === 'none' ? 'flex' : 'none';
+  stats.handleKey(event);
 });
 
 function applyAction(action: Action): void {
@@ -158,6 +157,9 @@ function applyAction(action: Action): void {
   state = createSkiState(next.pos, next.yaw);
   state.graceTimer = GRACE_TIME;
   score = createRunScore(state.pos.y);
+  station = current.piste
+    ? createStationRun(current.piste, hud.bestTime(current.piste.id))
+    : null;
   trails.clear();
   followCamera.reset();
   followCamera.update(state, 0);
@@ -173,8 +175,6 @@ window.addEventListener('resize', () => {
 
 let accumulator = 0;
 let lastTime = performance.now();
-let statsFrames = 0;
-let statsStart = performance.now();
 let paused = false;
 
 function frame(now: number): void {
@@ -205,6 +205,9 @@ function frame(now: number): void {
       };
       const events = stepSki(state, skiInput, current.terrain, FIXED_STEP);
       scoreStep(score, prev, state, events);
+      if (station && stepStationRun(station, prev.pos, state.pos, FIXED_STEP)) {
+        hud.recordPisteTime(station.piste.id, station.elapsed);
+      }
       for (const event of events) {
         if (event.type === 'crash') audio.crash();
       }
@@ -222,25 +225,10 @@ function frame(now: number): void {
   }
   snowfall.update(camera.position, elapsed);
   chunks.update(state.pos);
-  hud.update(state, score);
+  hud.update(state, score, station);
   renderer.render(scene, camera);
 
-  statsFrames += 1;
-  const statsElapsed = now - statsStart;
-  if (statsElapsed >= STATS_INTERVAL_MS) {
-    if (stats.style.display !== 'none') {
-      const fps = Math.round((statsFrames * 1000) / statsElapsed);
-      let chunkCount = 0;
-      scene.traverse((object) => {
-        if (object instanceof THREE.Mesh && object.material === terrainMaterial) chunkCount += 1;
-      });
-      const info = renderer.info.render;
-      stats.textContent =
-        `${fps} i/s · ${info.calls} appels · ${info.triangles} triangles · ${chunkCount} chunks`;
-    }
-    statsFrames = 0;
-    statsStart = now;
-  }
+  stats.update(now, renderer, scene, terrainMaterial);
   requestAnimationFrame(frame);
 }
 

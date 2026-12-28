@@ -68,8 +68,8 @@ export function createSkier(
   group.add(body);
 
   // Skis stay on the snow while the rig crouches or bends.
-  addBox(body, mats.skis, 0.12, 0.05, 1.7, -0.18, 0.05, 0);
-  addBox(body, mats.skis, 0.12, 0.05, 1.7, 0.18, 0.05, 0);
+  const skiL = addBox(body, mats.skis, 0.12, 0.05, 1.7, -0.18, 0.05, 0);
+  const skiR = addBox(body, mats.skis, 0.12, 0.05, 1.7, 0.18, 0.05, 0);
 
   const rig = new THREE.Group();
   body.add(rig);
@@ -125,6 +125,7 @@ export function createSkier(
   let airT = 0;
   let crashT = 0;
   let pushT = 0;
+  let brakeT = 0;
   let lean = 0;
   let phase = 0;
 
@@ -151,17 +152,20 @@ export function createSkier(
     crashT = damp(crashT, state.crashTimer > 0 ? 1 : 0, dt, POSE_TAU);
     pushT = damp(
       pushT,
-      grounded && input.push ? 1 : 0,
+      grounded && input.push && !input.down ? 1 : 0,
       dt,
       POSE_TAU,
     );
+    brakeT = damp(brakeT, grounded && input.down ? 1 : 0, dt, POSE_TAU);
+    skiL.rotation.y = brakeT * 0.32;
+    skiR.rotation.y = -brakeT * 0.32;
     if (grounded && input.push) phase += dt * PUSH_PHASE_RATE;
     const swing = Math.sin(phase) * 0.75 * pushT;
 
     body.rotation.z = lean - crashT * 1.45;
     body.rotation.x = crashT * 0.12;
     body.position.y = crashT * 0.22;
-    rig.position.y = -tuckT * 0.14 - airT * 0.04;
+    rig.position.y = -tuckT * 0.14 - airT * 0.04 - brakeT * 0.08;
     torso.rotation.x = tuckT * 0.65 + airT * 0.2 + pushT * 0.12;
     torso.rotation.y = -swing * 0.12;
     armL.rotation.x = -0.25 - tuckT * 0.85 - airT * 0.45 + swing;
