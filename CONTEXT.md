@@ -1,6 +1,6 @@
 # Supercraft
 
-Jeu de ski free ride dans un monde enneigé infini, à l'esthétique voxel. Ce document fixe le vocabulaire partagé par le jeu, le code et les documents.
+Jeu de ski free ride en monde enneigé voxel : monde ouvert infini ou station à quatre pistes. Ce document fixe le vocabulaire partagé par le jeu, le code et les documents.
 
 ## Language
 
@@ -27,11 +27,23 @@ _Avoid_ : voxel (rien n'est stocké)
 _Avoid_ : région, tile
 
 **Pente** : inclinaison du sol en un point.
-_Avoid_ : piste (il n'y a pas de pistes balisées)
+_Avoid_ : slope (en français), degré
+
+**Monde ouvert** : mode de jeu infini dont le terrain est calculé à partir de la seed.
+_Avoid_ : free ride, open world
+
+**Station** : montagne fixe à un sommet et quatre pistes balisées, indépendante de la seed du monde ouvert.
+_Avoid_ : resort, montagne, map de station
+
+**Piste** : couloir balisé de la station descendant du sommet ; verte, bleue, rouge ou noire, de pente croissante et de largeur décroissante.
+_Avoid_ : run, trail, chemin, niveau
+
+**Menu** : écran de choix du monde ouvert ou d'une piste, affiché au lancement et rouvert avec `Échap`.
 
 **Falaise** : zone dont la pente dépasse le seuil de falaise ; le rendu y dessine des marches de blocs.
 **Ligne d'arbres** : altitude au-dessus de laquelle aucun arbre ne pousse.
-**Pic** : maximum local du champ brut ; destination de la touche `R`.
+**Sommet** : point haut unique de la **Station**, en `(0, 0)` ; départ des quatre **Pistes**.
+**Pic** : maximum local du champ brut ; destination de la touche `R` dans le **Monde ouvert**.
 **Spawn** : point de départ de la partie, sur un pic.
 **Obstacle** : arbre ou rocher ; un impact à vitesse provoque une chute.
 
@@ -71,10 +83,11 @@ _Avoid_ : meilleur score, high score
 
 ## Relationships
 
-- Une **Seed** détermine entièrement le **Terrain**.
+- Une **Seed** détermine entièrement le **Terrain** du **Monde ouvert** ; la **Station** est fixe.
 - Un **Chunk** couvre 16 × 16 **Cellules** ; une cellule s'appuie sur quatre **Coins**.
 - Le **Sol** suit le **champ brut**, sauf dans les **falaises** où il suit des marches de **blocs**.
-- Une **Descente** commence au **Spawn** ou sur un **Pic** ; une **Chute** l'interrompt sans la terminer.
+- Une **Station** a un **Sommet** et quatre **Pistes** ; chaque **Piste** commence près du sommet et descend jusqu'à la base.
+- Une **Descente** commence au **Spawn**, sur un **Pic** ou au départ d'une **Piste** ; une **Chute** l'interrompt sans la terminer.
 - Un **Obstacle** ou un atterrissage trop de travers provoque une **Chute**.
 
 ## Example dialogue
@@ -86,7 +99,7 @@ _Avoid_ : meilleur score, high score
 
 ## Flagged ambiguities
 
-- « pente » désigne l'inclinaison ; il n'existe pas de pistes balisées en V1.
+- « pente » désigne l'inclinaison du sol, pas une piste.
 - « bloc » est une unité visuelle d'un mètre cube ; le jeu ne stocke aucun voxel.
 - « chute » désigne l'état du skieur après un impact, jamais le dénivelé parcouru.
 - « terrain » est le monde calculé ; le rendu n'en est qu'une représentation par chunks.

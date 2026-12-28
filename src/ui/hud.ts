@@ -5,6 +5,7 @@ import type { SkiState } from '../player/skiPhysics';
 const UPDATE_INTERVAL_MS = 100;
 const KMH_PER_MS = 3.6;
 const BEST_KEY = 'supercraft.v1.best';
+const DEFAULT_LOCATION_COLOR = '#cfe3f5';
 
 const HELP_ITEMS: ReadonlyArray<readonly [string, string]> = [
   ['A / D · ← / →', 'diriger · en l’air, vriller'],
@@ -12,6 +13,7 @@ const HELP_ITEMS: ReadonlyArray<readonly [string, string]> = [
   ['Maj', 'tuck'],
   ['Espace', 'sauter'],
   ['R / T', 'remonter au pic / au départ'],
+  ['Échap', 'menu des terrains / pistes'],
   ['H', 'replier l’aide'],
 ];
 
@@ -19,6 +21,7 @@ export interface Hud {
   update(state: SkiState, score: RunScore): void;
   toggleHelp(): void;
   finishRun(score: RunScore): void;
+  setLocation(label: string, color?: string): void;
 }
 
 function make(tag: 'div' | 'span', className: string, text?: string): HTMLElement {
@@ -62,12 +65,16 @@ export function createHud(): Hud {
   if (!root) throw new Error('Conteneur #hud introuvable');
 
   const left = make('div', 'hud-panel hud-left');
+  const location = make('div', 'hud-location');
+  const locationDot = make('span', 'hud-location-dot');
+  const locationLabel = make('span', 'hud-location-label', 'Monde ouvert');
+  location.append(locationDot, locationLabel);
   const speedLine = make('div', 'hud-speed');
   const speedValue = make('span', 'hud-number', '0');
   speedLine.append(speedValue, make('span', 'hud-unit', 'km/h'));
   const altitude = statRow('Altitude', 'm');
   const drop = statRow('Dénivelé', 'm');
-  left.append(speedLine, altitude.row, drop.row);
+  left.append(location, speedLine, altitude.row, drop.row);
 
   const right = make('div', 'hud-panel hud-right');
   const points = statRow('Score', '');
@@ -114,6 +121,10 @@ export function createHud(): Hud {
     },
     finishRun(score) {
       considerBest(runPoints(score));
+    },
+    setLocation(label, color = DEFAULT_LOCATION_COLOR) {
+      setText(locationLabel, label);
+      locationDot.style.background = color;
     },
   };
 }

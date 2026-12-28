@@ -9,4 +9,9 @@ export const RENDER_TUNING = {
   snowCount: 1200,
   trailLength: 400,
   trailSpacing: 0.5,
+  pisteMarkerSpacing: 18,
+  pisteMarkerHeight: 2.6,
+  pisteMarkerWidth: 0.24,
+  pisteFlagWidth: 0.95,
+  pisteFlagHeight: 0.5,
 } as const;

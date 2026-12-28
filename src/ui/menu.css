@@ -1,0 +1,111 @@
+.menu {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(207, 227, 245, 0.16), transparent 55%),
+    rgba(10, 23, 38, 0.58);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  color: #f4f8fc;
+  box-sizing: border-box;
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu-panel {
+  width: min(34rem, 100%);
+  padding: 1.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0.75rem;
+  background: rgba(13, 30, 48, 0.92);
+  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.45);
+}
+
+.menu-title {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.menu-subtitle {
+  margin: 0.35rem 0 1.1rem;
+  opacity: 0.8;
+  font-size: 0.9rem;
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.45rem;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item.is-selected,
+.menu-item:hover {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.menu-dot {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  border-radius: 50%;
+}
+
+.menu-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.menu-item-label {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.menu-item-detail {
+  opacity: 0.78;
+  font-size: 0.8rem;
+}
+
+.menu-key {
+  flex: none;
+  min-width: 1.5rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 0.3rem;
+  opacity: 0.65;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.menu-hint {
+  margin: 1rem 0 0;
+  opacity: 0.68;
+  font-size: 0.75rem;
+  text-align: center;
+}

@@ -22,10 +22,20 @@ export class ChunkManager {
 
   constructor(
     scene: THREE.Scene,
-    private readonly terrain: Terrain,
+    private terrain: Terrain,
     private readonly material: THREE.Material,
   ) {
     scene.add(this.group);
+  }
+
+  setTerrain(terrain: Terrain): void {
+    if (terrain === this.terrain) return;
+    this.terrain = terrain;
+    for (const chunk of this.chunks.values()) {
+      this.group.remove(chunk.mesh);
+      chunk.mesh.geometry.dispose();
+    }
+    this.chunks.clear();
   }
 
   update(position: Vec3): void {

@@ -34,6 +34,8 @@ interface Ribbon {
 export interface Trails {
   group: THREE.Group;
   update(state: SkiState): void;
+  setTerrain(terrain: Pick<Ground, 'groundHeight'>): void;
+  clear(): void;
 }
 
 function createRibbon(): Ribbon {
@@ -118,6 +120,7 @@ function pushSample(ribbon: Ribbon, sample: TrailSample, connected: boolean): vo
 }
 
 export function createTrails(terrain: Pick<Ground, 'groundHeight'>): Trails {
+  let currentTerrain = terrain;
   const material = new THREE.MeshBasicMaterial({
     color: TRAIL_COLOR,
     transparent: true,
@@ -151,7 +154,7 @@ export function createTrails(terrain: Pick<Ground, 'groundHeight'>): Trails {
       const side = SKI_SIDES[i] * SKI_OFFSET;
       const centerX = x + rightX * side;
       const centerZ = z + rightZ * side;
-      const groundY = terrain.groundHeight(centerX, centerZ) + GROUND_OFFSET;
+      const groundY = currentTerrain.groundHeight(centerX, centerZ) + GROUND_OFFSET;
       pushSample(
         ribbons[i],
         {
@@ -209,5 +212,21 @@ export function createTrails(terrain: Pick<Ground, 'groundHeight'>): Trails {
     hasPrevious = true;
   };
 
-  return { group, update };
+  return {
+    group,
+    update,
+    setTerrain(next) {
+      currentTerrain = next;
+    },
+    clear() {
+      for (const ribbon of ribbons) {
+        ribbon.head = 0;
+        ribbon.count = 0;
+        rebuildRibbon(ribbon);
+      }
+      strokeActive = false;
+      distanceSinceSample = 0;
+      hasPrevious = false;
+    },
+  };
 }

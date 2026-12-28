@@ -23,6 +23,7 @@ const MAX_LEAN = 0.38;
 export interface Skier {
   group: THREE.Group;
   update(state: SkiState, input: SkiInput, dt: number): void;
+  setGround(ground?: Pick<Ground, 'groundHeight'>): void;
 }
 
 function damp(current: number, target: number, dt: number, tau: number): number {
@@ -32,6 +33,7 @@ function damp(current: number, target: number, dt: number, tau: number): number 
 export function createSkier(
   ground?: Pick<Ground, 'groundHeight'>,
 ): Skier {
+  let currentGround = ground;
   const box = new THREE.BoxGeometry(1, 1, 1);
   const material = (color: number): THREE.MeshLambertMaterial =>
     new THREE.MeshLambertMaterial({ color });
@@ -167,7 +169,9 @@ export function createSkier(
     legL.rotation.x = -airT * 0.95 - tuckT * 0.35;
     legR.rotation.x = -airT * 0.95 - tuckT * 0.35;
 
-    const groundY = ground ? ground.groundHeight(state.pos.x, state.pos.z) : state.pos.y;
+    const groundY = currentGround
+      ? currentGround.groundHeight(state.pos.x, state.pos.z)
+      : state.pos.y;
     const height = Math.max(0, state.pos.y - groundY);
     const fade = Math.max(SHADOW_MIN_FACTOR, 1 - height / SHADOW_FADE_HEIGHT);
     shadow.position.y = groundY - state.pos.y + 0.04;
@@ -180,5 +184,11 @@ export function createSkier(
     body.visible = !blink;
   };
 
-  return { group, update };
+  return {
+    group,
+    update,
+    setGround(next) {
+      currentGround = next;
+    },
+  };
 }

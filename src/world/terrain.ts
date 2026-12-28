@@ -1,4 +1,5 @@
-import { createNoise2D, fbm, hash2, ridged } from './noise';
+import { createNoise2D, fbm, ridged } from './noise';
+import { createSurfaceTerrain } from './surface';
 
 export interface Vec3 { x: number; y: number; z: number }
 
@@ -38,30 +39,23 @@ export const TERRAIN_TUNING = {
   treeDensityHigh: 0.012,
   treeMaxSlope: 0.8,
   rockDensity: 0.004,
+  resortSeed: 2025,
+  resortSummitHeight: 150,
+  resortBaseHeight: 14,
+  resortDetailAmplitude: 2.4,
+  resortDetailScale: 26,
+  resortDetailPisteFactor: 0.2,
+  resortPisteBlend: 5,
+  resortPisteClearance: 1.5,
+  resortShoulder: 6,
+  resortBlackRockDensity: 0.008,
+  resortBlackRockStart: 24,
 } as const;
 
-const CACHE_LIMIT = 65536;
-const NORMAL_EPSILON = 0.25;
-const TREE_DENSITY_LOW_ALTITUDE = 20;
-const TREE_RADIUS = 0.6;
-const TREE_HEIGHT = 5;
-const ROCK_SLOPE_MIN = 0.2;
-const ROCK_SLOPE_MAX = 1;
-const ROCK_RADIUS_MIN = 0.5;
-const ROCK_RADIUS_MAX = 1;
 const PEAK_GRID_STEP = 16;
 const PEAK_GRID_RADIUS = 256;
 const PEAK_REFINE_STEPS = [16, 8, 4, 2, 1, 0.5] as const;
 const NEIGHBOR_OFFSETS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const;
-
-function memoGet<T>(cache: Map<string, T>, key: string, compute: () => T): T {
-  const hit = cache.get(key);
-  if (hit !== undefined) return hit;
-  if (cache.size >= CACHE_LIMIT) cache.clear();
-  const value = compute();
-  cache.set(key, value);
-  return value;
-}
 
 export function createTerrain(seed: number): Terrain {
   const t = TERRAIN_TUNING;
@@ -76,109 +70,11 @@ export function createTerrain(seed: number): Terrain {
     return t.baseHeight + t.massifAmplitude * Math.pow(m, t.massifExponent) + t.ridgeAmplitude * r * m + detail;
   }
 
-  function slope(x: number, z: number): number {
-    const dx = (rawHeight(x + 0.5, z) - rawHeight(x - 0.5, z)) / 1;
-    const dz = (rawHeight(x, z + 0.5) - rawHeight(x, z - 0.5)) / 1;
-    return Math.hypot(dx, dz);
-  }
-
-  const cliffCache = new Map<string, boolean>();
-  function isCliff(ix: number, iz: number): boolean {
-    return memoGet(cliffCache, `${ix},${iz}`, () => slope(ix, iz) > t.cliffGradient);
-  }
-
-  const cornerCache = new Map<string, number>();
-  function cornerHeight(ix: number, iz: number): number {
-    return memoGet(cornerCache, `${ix},${iz}`, () => {
-      const h = rawHeight(ix, iz);
-      return isCliff(ix, iz) ? Math.round(h) : h;
-    });
-  }
-
-  function groundHeight(x: number, z: number): number {
-    const ix = Math.floor(x);
-    const iz = Math.floor(z);
-    const fx = x - ix;
-    const fz = z - iz;
-    const h00 = cornerHeight(ix, iz);
-    const h10 = cornerHeight(ix + 1, iz);
-    const h01 = cornerHeight(ix, iz + 1);
-    if (fx + fz <= 1) {
-      return h00 + fx * (h10 - h00) + fz * (h01 - h00);
-    }
-    const h11 = cornerHeight(ix + 1, iz + 1);
-    return h11 + (1 - fx) * (h01 - h11) + (1 - fz) * (h10 - h11);
-  }
-
-  function groundNormal(x: number, z: number): Vec3 {
-    const e = NORMAL_EPSILON;
-    const dx = (groundHeight(x + e, z) - groundHeight(x - e, z)) / (2 * e);
-    const dz = (groundHeight(x, z + e) - groundHeight(x, z - e)) / (2 * e);
-    const len = Math.hypot(dx, 1, dz);
-    return { x: -dx / len, y: 1 / len, z: -dz / len };
-  }
-
-  function treeDensity(y: number): number {
-    const span = t.treeLine - TREE_DENSITY_LOW_ALTITUDE;
-    const ratio = Math.min(1, Math.max(0, (y - TREE_DENSITY_LOW_ALTITUDE) / span));
-    return t.treeDensityLow + (t.treeDensityHigh - t.treeDensityLow) * ratio;
-  }
-
-  function cellColliders(ix: number, iz: number): Collider[] {
-    const cx = ix + 0.5;
-    const cz = iz + 0.5;
-    const y = groundHeight(cx, cz);
-    const s = slope(cx, cz);
-    const out: Collider[] = [];
-    if (y < t.treeLine && s < t.treeMaxSlope && hash2(seed, ix, iz) < treeDensity(y)) {
-      out.push({
-        kind: 'tree',
-        x: cx,
-        z: cz,
-        y,
-        radius: TREE_RADIUS,
-        height: TREE_HEIGHT,
-      });
-    }
-    if (s > ROCK_SLOPE_MIN && s < ROCK_SLOPE_MAX && hash2(seed + 1, ix, iz) < t.rockDensity) {
-      const radius =
-        ROCK_RADIUS_MIN +
-        (ROCK_RADIUS_MAX - ROCK_RADIUS_MIN) * hash2(seed + 2, ix, iz);
-      out.push({
-        kind: 'rock',
-        x: cx,
-        z: cz,
-        y,
-        radius,
-        height: radius * 2,
-      });
-    }
-    return out;
-  }
-
-  const cellCache = new Map<string, Collider[]>();
-  function objectsNear(x: number, z: number, radius: number): Collider[] {
-    const minX = Math.floor(x - radius - 1);
-    const maxX = Math.floor(x + radius + 1);
-    const minZ = Math.floor(z - radius - 1);
-    const maxZ = Math.floor(z + radius + 1);
-    const result: Collider[] = [];
-    for (let iz = minZ; iz <= maxZ; iz++) {
-      for (let ix = minX; ix <= maxX; ix++) {
-        const key = `${ix},${iz}`;
-        const colliders = memoGet(cellCache, key, () => cellColliders(ix, iz));
-        for (const collider of colliders) {
-          const reach = radius + collider.radius;
-          const dx = collider.x - x;
-          const dz = collider.z - z;
-          if (dx * dx + dz * dz <= reach * reach) result.push(collider);
-        }
-      }
-    }
-    return result;
-  }
-
-  function nearestPeak(x: number, z: number): Vec3 {
+  function nearestPeak(
+    x: number,
+    z: number,
+    groundHeight: (x: number, z: number) => number,
+  ): Vec3 {
     let bestX = x;
     let bestZ = z;
     let bestH = rawHeight(x, z);
@@ -223,21 +119,13 @@ export function createTerrain(seed: number): Terrain {
     return { x: bestX, y: groundHeight(bestX, bestZ), z: bestZ };
   }
 
-  function spawnPoint(): Vec3 {
-    return nearestPeak(0, 0);
-  }
-
-  return {
+  return createSurfaceTerrain({
+    seed,
+    tuning: t,
     rawHeight,
-    cornerHeight,
-    groundHeight,
-    groundNormal,
-    slope,
-    isCliff,
-    objectsNear,
     nearestPeak,
-    spawnPoint,
-  };
+    spawnPoint: (_groundHeight, peak) => peak(0, 0),
+  });
 }
 
 export function downhillYaw(t: Terrain, x: number, z: number): number {

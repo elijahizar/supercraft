@@ -15,12 +15,13 @@
 | M6 | [Ambiance](tasks/M6-atmosphere.md) | fait | `snowfall.ts`, `trails.ts`, `audio.ts` ; neige 1 200 points autour de la caméra, deux rubans continus rompus en l'air/chute, vent/carre/chute WebAudio, `M` sourdine ; `RENDER_TUNING` et `input.ts` déjà conformes (non modifiés) ; 35 tests ; capture seed 1189 à 60 i/s, aucune erreur console |
 | M7 | [Finitions et recette](tasks/M7-polish-release.md) | fait | Ombrage par face (`vertexColors` : dessus 1, côtés 0,78, dessous 0,55) ; `F3` affiche i/s, appels, triangles (`renderer.info`) et chunks, compteur console retiré ; `viewRadius` 7 → 6 et brouillard 57/100 (255 chunks chargés mesurés à 7 > 225) ; budget §15 mesuré sous plafonds ; 5 min sur `preview` sans erreur console ; `SKI_TUNING`/`TERRAIN_TUNING` inchangés après descentes pente large/couloir/vallée ; 35 tests ; recette finale validée, écarts audio/F10 en points ouverts |
 | M8 | [Physique v2](tasks/M8-physics-v2.md) | fait | Modèle de forces (carre/dérapage, contact par test de chute libre, décollage sur bombé, chute qui glisse) ; orientation quaternion, vrilles `A`/`D`, rotations `W`/`S`, atterrissage sur alignement et impact, événements `land` enrichi et `trick` ; atterrissages sans dérive de cap (`yaw += airSpin`, `stickAccel` pour absorber les bosses) ; rotations `W`/`S` sur nouvel appui en l'air pour éviter les flips involontaires en descente ; 47 tests ; `skier.ts` suit `state.quat` ; capture seed 1189 sans erreur console ; aucun ajout de dépendance |
+| M9 | [Menu et station](tasks/M9-resort-mode.md) | fait | Menu 5 choix (Monde ouvert + 4 pistes) clavier/souris, pause, `Échap` ; station fixe à un sommet et 4 couloirs (verte 0,30/20 m, bleue 0,48/15 m, rouge 0,72/11 m, noire 0,95/7 m), épaules et détail atténué dans les couloirs ; pistes V/B/R dégagées, rochers épars sur la noire, balises fusionnées et HUD pastille + nom ; `surface.ts` partagé par les deux terrains ; 52 tests ; capture piste rouge sans erreur console ; aucune dépendance ajoutée |
 
 États : à faire · en cours · fait. « En cours » s'accompagne du fichier en rédaction.
 
 ## Prochain jalon
 
-Aucun — V1 livrée (M0 à M7 faits), physique v2 en place (M8).
+Aucun — V1 livrée (M0 à M7 faits), physique v2 (M8) et menu/station (M9) en place.
 
 ## Réglages modifiés
 
@@ -49,6 +50,8 @@ Une ligne par valeur changée dans les tables de `docs/architecture.md` : régla
 - `SKI_TUNING.crashFriction` : ajouté `0.9` — glissade de chute qui ralentit au lieu de s'arrêter net.
 - `SKI_TUNING.jumpSpeed` : `6.5` conservé, désormais impulsion le long de la normale du sol.
 - `SKI_TUNING.stickAccel` : ajouté `18` — seuil de courbure où la carre décolle sur un bombé, sans micro-sauts sur les bosses.
+- `TERRAIN_TUNING.resort*` : ajoutés `resortSeed` `2025`, `resortSummitHeight` `150`, `resortBaseHeight` `14`, `resortDetailAmplitude` `2.4`, `resortDetailScale` `26`, `resortDetailPisteFactor` `0.2`, `resortPisteBlend` `5`, `resortPisteClearance` `1.5`, `resortShoulder` `6`, `resortBlackRockStart` `24`, `resortBlackRockDensity` `0.008` — décrire la station à un sommet, ses quatre pistes et leurs obstacles.
+- `RENDER_TUNING.pisteMarkerSpacing` `18`, `pisteMarkerHeight` `2.6`, `pisteMarkerWidth` `0.24`, `pisteFlagWidth` `0.95`, `pisteFlagHeight` `0.5` : ajoutés — balises colorées des pistes en station.
 
 ## Budget §15 (M7)
 
@@ -85,6 +88,7 @@ Une ligne par valeur changée dans les tables de `docs/architecture.md` : régla
 - Audio : pas de retour sonore dans l'environnement de test ; équilibre à l'oreille (vent à 40 m/s, carre, salve de chute) à valider sur un poste sonore.
 - Fluidité : cible 60 i/s constante sur GPU intégré non confirmée dans l'environnement de test (F3 : 20–60 i/s sur 5 min, médiane 40 ; budget §15 respecté).
 - Figures : les événements `trick` sont émis mais pas encore comptés dans le score ni affichés au HUD ; le ressenti clavier (réactivité de vrille/rotation, tolérances d'atterrissage, seuils de dérapage) reste à valider joué à la main.
+- Station : les couloirs ne sont pas teintés dans la neige (seuls fanions et pastille HUD identifient les pistes) ; le menu est vérifié au navigateur mais sans test DOM automatisé ; équilibre de la piste noire (densité de rochers `0.008`) à valider joué à la main.
 
 ## Reprendre
 

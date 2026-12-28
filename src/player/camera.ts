@@ -11,6 +11,8 @@ const GROUND_CLEARANCE = 0.6;
 
 export interface FollowCamera {
   update(state: SkiState, dt: number): void;
+  setGround(ground?: Pick<Ground, 'groundHeight'>): void;
+  reset(): void;
 }
 
 function wrapAngle(angle: number): number {
@@ -23,6 +25,7 @@ export function createFollowCamera(
   camera: THREE.PerspectiveCamera,
   ground?: Pick<Ground, 'groundHeight'>,
 ): FollowCamera {
+  let currentGround = ground;
   let yaw = 0;
   let initialized = false;
 
@@ -48,9 +51,10 @@ export function createFollowCamera(
       camera.position.y += (targetY - camera.position.y) * factor;
       camera.position.z += (targetZ - camera.position.z) * factor;
     }
-    if (ground) {
+    if (currentGround) {
       const minY =
-        ground.groundHeight(camera.position.x, camera.position.z) + GROUND_CLEARANCE;
+        currentGround.groundHeight(camera.position.x, camera.position.z) +
+        GROUND_CLEARANCE;
       if (camera.position.y < minY) camera.position.y = minY;
     }
     const lookX = state.pos.x + state.vel.x * LOOK_AHEAD_SECONDS;
@@ -60,5 +64,14 @@ export function createFollowCamera(
     initialized = true;
   };
 
-  return { update };
+  return {
+    update,
+    setGround(next) {
+      currentGround = next;
+    },
+    reset() {
+      yaw = 0;
+      initialized = false;
+    },
+  };
 }

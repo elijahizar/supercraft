@@ -34,6 +34,24 @@
   text-align: right;
 }
 
+.hud-location {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.15rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hud-location-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: #cfe3f5;
+}
+
 .hud-speed {
   display: flex;
   align-items: baseline;

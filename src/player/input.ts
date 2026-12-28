@@ -6,6 +6,7 @@ export interface GameInput {
   actions: Action[];
   poll(): void;
   read(): SkiInput;
+  clear(): void;
 }
 
 const LEFT_KEYS = new Set(['KeyA', 'ArrowLeft']);
@@ -48,18 +49,20 @@ export function createInput(): GameInput {
     pressed.delete(event.code);
   };
 
-  const onBlur = (): void => {
+  const clear = (): void => {
     pressed.clear();
     jumpQueued = false;
+    actions.length = 0;
   };
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', onBlur);
+  window.addEventListener('blur', clear);
 
   return {
     actions,
     poll(): void {},
+    clear,
     read(): SkiInput {
       let steer = 0;
       for (const key of RIGHT_KEYS) {
