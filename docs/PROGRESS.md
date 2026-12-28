@@ -7,31 +7,67 @@
 | Jalon | Brief | État | Notes |
 |---|---|---|---|
 | M0 | [Scaffold](tasks/M0-scaffold.md) | fait | `test` = `vitest run --passWithNoTests` (aucun test en M0) |
-| M1 | [Terrain pur](tasks/M1-terrain-core.md) | à faire | |
-| M2 | [Rendu du monde](tasks/M2-terrain-rendering.md) | à faire | |
-| M3 | [Première descente](tasks/M3-first-run.md) | à faire | Première version jouable |
-| M4 | [Obstacles et chutes](tasks/M4-obstacles-crashes.md) | à faire | |
-| M5 | [Score et HUD](tasks/M5-score-hud.md) | à faire | |
-| M6 | [Ambiance](tasks/M6-atmosphere.md) | à faire | |
-| M7 | [Finitions et recette](tasks/M7-polish-release.md) | à faire | |
+| M1 | [Terrain pur](tasks/M1-terrain-core.md) | fait | `noise.ts` et `terrain.ts` sans `three` ni DOM ; 14 tests, ~0,8 s |
+| M2 | [Rendu du monde](tasks/M2-terrain-rendering.md) | fait | Atlas 5 tuiles ; 225 chunks chargés en ~2,0 s, 60 i/s ; capture seed 1116 |
+| M3 | [Première descente](tasks/M3-first-run.md) | fait | Physique pure (8 tests) ; skieur et caméra de suivi ; spawn seed 1189 replié au-dessus de la ligne d'arbres dans `main.ts` (67,7 → 77,4 m, `terrain.spawnPoint()` inchangé) ; brouillard 67/118 reconfirmé en caméra de suivi |
+| M4 | [Obstacles et chutes](tasks/M4-obstacles-crashes.md) | fait | Collisions cylindre d'arbre / cube de rocher, grâce de spawn, chutes obstacle et atterrissage (durée prolongée par l'impact, plafond 4 s) ; 28 tests ; aucun réglage `SKI_TUNING` modifié ; `skier.ts` et `main.ts` déjà conformes (vérifiés) |
+| M5 | [Score et HUD](tasks/M5-score-hud.md) | fait | `runScore.ts` pur (7 tests) ; HUD 5 valeurs à 10 Hz, aide repliable (`H`), record `supercraft.v1.best` persistant ; 35 tests ; aucun réglage modifié ; `resolveSpawn` et `graceTimer = 0,5` conservés |
+| M6 | [Ambiance](tasks/M6-atmosphere.md) | fait | `snowfall.ts`, `trails.ts`, `audio.ts` ; neige 1 200 points autour de la caméra, deux rubans continus rompus en l'air/chute, vent/carre/chute WebAudio, `M` sourdine ; `RENDER_TUNING` et `input.ts` déjà conformes (non modifiés) ; 35 tests ; capture seed 1189 à 60 i/s, aucune erreur console |
+| M7 | [Finitions et recette](tasks/M7-polish-release.md) | fait | Ombrage par face (`vertexColors` : dessus 1, côtés 0,78, dessous 0,55) ; `F3` affiche i/s, appels, triangles (`renderer.info`) et chunks, compteur console retiré ; `viewRadius` 7 → 6 et brouillard 57/100 (255 chunks chargés mesurés à 7 > 225) ; budget §15 mesuré sous plafonds ; 5 min sur `preview` sans erreur console ; `SKI_TUNING`/`TERRAIN_TUNING` inchangés après descentes pente large/couloir/vallée ; 35 tests ; recette finale validée, écarts audio/F10 en points ouverts |
 
 États : à faire · en cours · fait. « En cours » s'accompagne du fichier en rédaction.
 
 ## Prochain jalon
 
-M1 — Terrain pur.
+Aucun — V1 livrée (M0 à M7 faits).
 
 ## Réglages modifiés
 
 Une ligne par valeur changée dans les tables de `docs/architecture.md` : réglage, ancienne et nouvelle valeur, raison.
 
-- Aucun pour l'instant.
+- `TERRAIN_TUNING.massifAmplitude` : `110` → `140` — porter le haut du champ brut de ~136 m à ~164 m (cible §4 : ~165 m).
+- `TERRAIN_TUNING.massifExponent` : `1.6` → `1.5` — accompagner l'amplitude en gardant une pente médiane de 23,9° et 1,3 % de falaises (seed 1, 10 000 points).
+- `SKI_TUNING.friction` : `0.4` → `0.7` — freiner plus tôt sur le plat et en travers sans casser la glisse en pente.
+- `SKI_TUNING.drag` : `0.006` → `0.02` — rendre le tuck perceptible et limiter les vitesses extrêmes en descente.
+- `SKI_TUNING.tuckDrag` : `0.5` → `0.2` — donner un gain net au tuck par rapport à la glisse debout.
+- `RENDER_TUNING.viewRadius` : `7` → `6` — plafond §15 : 255 chunks chargés mesurés en jeu à 7 (pour 225 attendus), 196 max à 6.
+- `RENDER_TUNING.fogNear` : `67` → `57` — accompagner `viewRadius` 6 (chargement jusqu'à ~112 m) et garder la bordure dans le brouillard.
+- `RENDER_TUNING.fogFar` : `118` → `100` — masquer les bords de chunks au-delà de 100 m.
+
+## Budget §15 (M7)
+
+| Ressource | Plafond | Mesuré |
+|---|---|---|
+| Chunks chargés | 225 | 169 au repos, 196 max en jeu sur 5 min (`F3`) |
+| Triangles | 1,2 million | 59 318 max affichés (`renderer.info`), médiane ~51 000 |
+| Appels de dessin | 250 | 92 max (`renderer.info`), médiane 82 |
+| Maillage | 2 chunks et 6 ms par image | 2 chunks max/image, arrêt après 6 ms ; 2,8 ms/chunk en moyenne (médiane 2,6 ; p95 5,4 ; premier chunk à froid 17 ms) |
+| Physique | 8 steps par image | plafond 8 dans `main.ts` ; 2 steps/image à 60 i/s |
+| Images/s | 60 visées sur GPU intégré | 60 max observé sur 5 min, médiane 40 dans le navigateur intégré piloté (pointe 95 i/s à l'ouverture) ; cible GPU intégré non confirmée |
+
+## Recette finale V1 (M7)
+
+- [x] F1 Monde infini enneigé, style voxel : descentes multi-chunks sans bord, brouillard 57/100 masque le chargement.
+- [x] F2 Glisse carve arcade : pente large, couloir et vallée testés ; vitesse augmente en descente, plat s'arrête, D tourne à droite, travers freine, Maj élève la pointe, Espace saute, W pousse.
+- [x] F3 Skieur visible : tuck, inclinaison, saut et poussée présents et vus en jeu.
+- [x] F4 Chutes : obstacles, atterrissage et falaise couverts par les tests et le jeu ; 1,5 s, plafond 4 s, aucun game over.
+- [x] F5 Remontée : R et T testés en preview (score clôturé, nouveau départ, grâce 0,5 s).
+- [x] F6 Score : score et record mis à jour, record `supercraft.v1.best` conservé après rechargement (1 521).
+- [x] F7 HUD : vitesse, altitude, dénivelé, score, record ; H replie l'aide.
+- [ ] F8 Ambiance : neige, traces, vent/carre et M sans erreur console ; équilibre à l'oreille non vérifié faute de retour audio → point ouvert.
+- [x] F9 Reproductibilité : seed 1189 rejouée, même monde ; seed aléatoire sinon.
+- [ ] F10 Fluidité : budget §15 respecté, aucun à-coup remarqué ; cible 60 i/s constante sur GPU intégré non confirmée ici → point ouvert.
+- [x] Après `npm install` et `npm run build`, `npm run preview` donne une version de production jouable.
+- [x] `npm run typecheck` et `npm test` passent (35 tests).
+- [x] Le budget de `docs/architecture.md` §15 est mesuré et respecté.
+- [x] Aucune erreur dans la console pendant cinq minutes de jeu sur `preview`.
 
 ## Points ouverts
 
-- Rendu des falaises (coins arrondis) à valider à l'œil en M2 ; le repli est décrit dans la brief.
-- Ressenti de la glisse à régler en M3, puis en M7.
-- Constantes de rendu locales (`main.ts`, `sky.ts`) à regrouper dans `RENDER_TUNING` lors de l'introduction de `src/render/tuning.ts`.
+- Rendu des falaises en vue plongeante : les marches arrondies restent peu lisibles et la plupart des faces de falaise (50–57°) gardent la texture `snow` (normale au-dessus de `0,55`). L'ombrage par face M7 ne règle pas ce point ; piste à trancher avec l'utilisateur : coins non arrondis et texture `rock` sur les faces raides.
+- Caméra de suivi : lors d'une chute contre un sapin, la caméra peut se retrouver à l'intérieur du feuillage (hors périmètre M7).
+- Audio : pas de retour sonore dans l'environnement de test ; équilibre à l'oreille (vent à 40 m/s, carre, salve de chute) à valider sur un poste sonore.
+- Fluidité : cible 60 i/s constante sur GPU intégré non confirmée dans l'environnement de test (F3 : 20–60 i/s sur 5 min, médiane 40 ; budget §15 respecté).
 
 ## Reprendre
 

@@ -5,12 +5,32 @@ Troisième personne, clavier seul, esthétique « Minecraft » : neige lissée p
 
 ## Lancer
 
+En développement :
+
 ```sh
 npm install
 npm run dev
 ```
 
-Ouvrir l'adresse affichée (par défaut `http://localhost:5173`). Ajouter `?seed=12` à l'URL pour retrouver le même monde.
+Ouvrir l'adresse affichée (par défaut `http://localhost:5173`).
+
+Version de production :
+
+```sh
+npm run build
+npm run preview
+```
+
+Ouvrir l'adresse affichée (par défaut `http://localhost:4173`). Ajouter `?seed=12` à l'URL pour retrouver le même monde.
+
+## Déployer sur GitHub Pages
+
+Le build utilise des chemins relatifs (`base: './'`) : il fonctionne à la racine d'un compte comme dans un sous-chemin de projet.
+
+1. Pousser le dépôt sur GitHub (branche `master` ou `main`).
+2. Dans le dépôt, ouvrir Settings → Pages et choisir Source : GitHub Actions.
+3. Chaque poussée déclenche `.github/workflows/deploy.yml` (tests, build et publication de `dist/`).
+4. Ouvrir `https://<compte>.github.io/<dépôt>/` ; ajouter `?seed=1189` pour un monde fixe.
 
 ## Commandes de jeu
 
@@ -24,7 +44,7 @@ Ouvrir l'adresse affichée (par défaut `http://localhost:5173`). Ajouter `?seed
 | `T` | Revenir au point de départ |
 | `H` | Afficher ou masquer l'aide |
 | `M` | Couper ou rétablir le son |
-| `F3` | Statistiques de performance |
+| `F3` | Afficher ou masquer les statistiques de performance (images/s, appels de dessin, triangles, chunks) |
 
 ## Vérifier
 
@@ -32,6 +52,7 @@ Ouvrir l'adresse affichée (par défaut `http://localhost:5173`). Ajouter `?seed
 npm run typecheck   # types
 npm test            # tests des modules purs
 npm run build       # version de production, dans dist/
+npm run preview     # sert la version de production
 ```
 
 ## Documentation

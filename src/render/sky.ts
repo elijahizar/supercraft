@@ -1,8 +1,7 @@
 import * as THREE from 'three';
+import { RENDER_TUNING } from './tuning';
 
 const SKY_COLOR = 0xcfe3f5;
-const FOG_NEAR = 67;
-const FOG_FAR = 118;
 const HEMISPHERE_SKY_COLOR = 0xdbeafe;
 const HEMISPHERE_GROUND_COLOR = 0xffffff;
 const SUN_COLOR = 0xfff4e0;
@@ -11,7 +10,7 @@ const SUN_DISTANCE = 100;
 
 export function createSky(scene: THREE.Scene): void {
   scene.background = new THREE.Color(SKY_COLOR);
-  scene.fog = new THREE.Fog(SKY_COLOR, FOG_NEAR, FOG_FAR);
+  scene.fog = new THREE.Fog(SKY_COLOR, RENDER_TUNING.fogNear, RENDER_TUNING.fogFar);
 
   const hemisphere = new THREE.HemisphereLight(
     HEMISPHERE_SKY_COLOR,
